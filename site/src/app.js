@@ -418,6 +418,10 @@ async function pageCoin(addr, fresh = false) {
   const fees = await pub.readContract({ address: NET.launchpad, abi: parseAbi(['function fees() view returns (address)']), functionName: 'fees' }).catch(() => null);
   const feeBps = fees ? await pub.readContract({ address: fees, abi: FEES, functionName: 'feeBps', args: [coin] }).catch(() => null) : null;
   const dex = NET.test ? '' : `<a href="https://dexscreener.com/ethereum/${coin}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener">GMGN</a>`;
+  const ICON = { // line-art icons; they glow and draw themselves in
+    X: '<path d="M5 5l14 14M19 5L5 19"/>',
+    Telegram: '<path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/>',
+    Website: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>' };
   const share = `https://x.com/intent/post?text=${encodeURIComponent(`$${info.symbol} is live on Sleeve, quantum-safe from day one.\n\n${coin}`)}`;
   const livePanel = fresh ? `<div class="live" role="status"><div class="lv1"><span class="xl big" data-av="${coin}" style="${logoBg(info)}">${esc(info.symbol.slice(0, 1).toUpperCase())}</span>
       <div><div class="lvt">$${esc(info.symbol.toUpperCase())} is live</div><button type="button" class="ca" id="ca2" title="Copy">${coin}<span>Copy</span></button></div></div>
@@ -426,13 +430,15 @@ async function pageCoin(addr, fresh = false) {
   view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap two${fresh ? ' tight' : ''}"><div class="col">
     <div class="head">${avatar(info.symbol, info)}<div><h1 class="ttl sm">${esc(info.name)}</h1><div class="tick">$${esc(info.symbol)}</div></div></div>
     <p class="about" id="about"></p>
+    <button type="button" class="ca" id="copy" title="Copy the contract address">${coin}<span class="cpy">Copy</span></button>
     <div class="outs three" aria-live="polite">
       <div class="gf out"><span class="lbl">Market cap</span><span class="v" id="cMc">…</span></div>
       <div class="gf out"><span class="lbl">Fee</span><span class="v">${feeBps != null ? (Number(feeBps) / 100).toFixed(1) + '%' : '…'}</span></div>
       <div class="gf out"><span class="lbl">You hold</span><span class="v" id="cBal">–</span></div>
     </div>
     ${NET.test ? '' : `<iframe class="chart" title="Chart" src="https://dexscreener.com/ethereum/${coin}?embed=1&theme=dark&info=0&trades=0" loading="lazy"></iframe>`}
-    <div class="links"><button type="button" class="lnk" id="copy">${short(coin)}</button><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>${dex}</div>
+    <div class="charts">${dex}<a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a></div>
+    <div class="socials" id="socials"></div>
   </div>
   <aside class="col side trade">
     <div class="grid">
@@ -450,7 +456,9 @@ async function pageCoin(addr, fresh = false) {
     if ($('#lvd')) $('#lvd').textContent = m.description;
     if (m.image) document.querySelectorAll(`[data-av="${coin}"]`).forEach((el) => { el.innerHTML = `<img src="${esc(m.image)}" alt="">`; });
     const L = [['X', m.twitter], ['Telegram', m.telegram], ['Website', m.website]].filter((x) => x[1]);
-    document.querySelectorAll('.links').forEach((box) => box.insertAdjacentHTML('beforeend', L.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener nofollow">${t}</a>`).join('')));
+    const icons = L.map(([t, u], i) => `<a class="soc" href="${esc(u)}" target="_blank" rel="noopener nofollow" aria-label="${t}" title="${t}" style="--d:${i * 0.15}s"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[t]}</svg></a>`).join('');
+    if ($('#socials')) $('#socials').innerHTML = icons;
+    const lv = document.querySelector('.live .links'); if (lv) lv.insertAdjacentHTML('afterbegin', icons);
   });
   const amt = $('#amt'), hug = () => { amt.style.width = `calc(${Math.max(1, amt.value.length)}ch + 3px)`; }; hug();
   let bal = 0n, quoteOut = 0n, qseq = 0;
@@ -485,7 +493,7 @@ async function pageCoin(addr, fresh = false) {
   $('#amtH').addEventListener('click', (e) => { const p = e.target.dataset.p; if (p) { amt.value = p; hug(); quote(); } });
   $('#side').addEventListener('pick', paintSide);
   let qt; amt.addEventListener('input', () => { hug(); clearTimeout(qt); qt = setTimeout(quote, 200); });
-  $('#copy').addEventListener('click', () => { navigator.clipboard?.writeText(coin); $('#copy').textContent = 'Copied'; setTimeout(() => ($('#copy').textContent = short(coin)), 1200); });
+  $('#copy').addEventListener('click', () => { navigator.clipboard?.writeText(coin); $('#copy .cpy').textContent = 'Copied'; setTimeout(() => $('#copy') && ($('#copy .cpy').textContent = 'Copy'), 1200); });
   const tn = (t, cls = 'dim') => { const n = $('#tnote'); n.textContent = t; n.className = cls; };
   $('#trade').addEventListener('click', async () => {
     const b = $('#trade'); b.disabled = true; tn('');
