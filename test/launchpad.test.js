@@ -302,16 +302,16 @@ test('tickers: three live coins per ticker; repeats pay 0.05 then 0.1 ETH to the
   for (const bad of ['PE PE', 'PEPE!', 'ΡΕΡΕ', '', 'ABCDEFGHIJK']) assert.equal((await w.launch({ symbol: bad }, E)).ok, false, bad);
 });
 
-test('tickers: a coin that stops trading frees its slot after 3 days; trading keeps it live', async () => {
+test('tickers: a coin that stops trading frees its slot after 7 days; trading keeps it live', async () => {
   const w = await world();
   const a = await w.launch({ symbol: 'DOGE' });
   await w.launch({ symbol: 'DOGE' }, E / 20n);
   await w.launch({ symbol: 'DOGE' }, E / 10n);
-  w.c.warp(2 * 86400);
-  assert.equal((await w.launch({ symbol: 'DOGE' }, E)).ok, false); // day 2: all three still live
+  w.c.warp(6 * 86400);
+  assert.equal((await w.launch({ symbol: 'DOGE' }, E)).ok, false); // day 6: all three still live
   await w.swap(a.key, true, -(10n ** 16n), 10n ** 16n); // only the first keeps trading (0.01 ETH, the minimum that counts)
   w.c.warp(2 * 86400);
-  // day 4: the two quiet ones have dropped out; only the first counts, so the next repeat costs 0.05 again
+  // day 8: the two quiet ones have dropped out; only the first counts, so the next repeat costs 0.05 again
   assert.equal((await w.launch({ symbol: 'DOGE' })).ok, false);
   assert.ok((await w.launch({ symbol: 'DOGE' }, E / 20n)).ok);
 });
@@ -332,11 +332,11 @@ test('security: dust trades no longer keep a coin live for the ticker limit', as
   const a = await w.launch({ symbol: 'SQUAT' });
   await w.launch({ symbol: 'SQUAT' }, E / 20n);
   const c3 = await w.launch({ symbol: 'SQUAT' }, E / 10n);
-  for (let d = 0; d < 4; d++) { // the squatter pokes all three with tiny trades every day
+  for (let d = 0; d < 8; d++) { // the squatter pokes all three with tiny trades every day
     w.c.warp(86400);
     for (const L of [a, c3]) assert.ok((await w.swap(L.key, true, -(10n ** 15n), 10n ** 15n)).ok);
   }
-  // day 4: tiny trades didn't count, so all three have gone quiet and the ticker is free again
+  // day 8: tiny trades didn't count, so all three have gone quiet and the ticker is free again
   assert.ok((await w.launch({ symbol: 'SQUAT', maxFee: 0n })).ok);
 });
 

@@ -64,11 +64,11 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
     mapping(address => uint256) public pending; // ETH fees per coin, held as pool claims until passed on
     address[] public coins;
 
-    // Ticker spam limit: at most 3 live coins per ticker. A coin is live if it traded in the last 3 days (a new coin
+    // Ticker spam limit: at most 3 live coins per ticker. A coin is live if it traded in the last 7 days (a new coin
     // counts as live from launch). Repeats pay a doubling fee to the platform: 1st free, 2nd 0.05 ETH, 3rd 0.1 ETH.
     uint256 public constant MAX_LIVE_PER_TICKER = 3;
     uint256 public constant REPEAT_FEE = 0.05 ether; // the 2nd launch; it doubles for each one after
-    uint256 public constant LIVE_DAYS = 3;
+    uint256 public constant LIVE_DAYS = 7;
     uint256 public constant LIVE_MIN_TRADE = 0.01 ether; // smaller trades don't keep a coin live (stops 1-wei keep-alives)
     uint256 public constant MAX_NAME = 32;
     uint256 public constant MAX_URI = 128;

@@ -146,7 +146,7 @@ async function latestCoins(n = 60) {
   return Promise.all(addrs.map(async (a, k) => {
     const info = await coinInfo(a);
     const [mc, day] = await Promise.all([mcOf(info), pub.readContract({ address: NET.launchpad, abi: LP, functionName: 'lastTradeDay', args: [a] })]);
-    return Object.assign(info, { mc, live: Number(day) >= today - 3, n: idx[k], vol: 0n, ts: 0 });
+    return Object.assign(info, { mc, live: Number(day) >= today - 7, n: idx[k], vol: 0n, ts: 0 });
   }));
 }
 
@@ -296,8 +296,8 @@ async function pageLaunch() {
   <aside class="col side"><details><summary>What happens when you launch</summary>
     <p>Your wallet signs one transaction and the coin goes live on Uniswap, paired with ETH.</p>
     <p>All the supply goes into the pool and stays there for good. Nobody can pull it, including you.</p>
-    <p>Each ticker can have three live coins at once. A second costs 0.05 ETH and a third 0.1 ETH, paid to Sleeve. Coins that stop trading free their spot after three days.</p>
-    <p>Holders can register a backup key, so their coins stay safe if quantum computers ever break wallet keys.</p></details></aside></section>`;
+    <p>Each ticker can have three live coins at once. A second costs 0.05 ETH and a third 0.1 ETH, paid to Sleeve. Coins that stop trading free their spot after seven days.</p>
+    <p class="strong">Holders can register a backup key, so their coins stay safe if quantum computers ever break wallet keys.</p></details></aside></section>`;
   const root = view(); glowCells(root); toggles(root);
   ['lx', 'ltg', 'lweb'].forEach((id) => $('#' + id).addEventListener('input', (e) => {
     const out = normLink(e.target.dataset.k, e.target.value), h = $('#' + id + 'H');
