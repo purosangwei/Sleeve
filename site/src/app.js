@@ -18,6 +18,7 @@ const LP = parseAbi([
   'function tickerStatus(string) view returns (uint256 live, uint256 fee, bool full)',
   'function launch((string name,string symbol,uint16 creatorBps,address creator,bytes32 handle,bytes32 vaultPubSeed,bytes32 vaultRoot,int24 startTick,uint256 maxLaunchFee,string uri)) payable returns (address coin, address vault)',
   'event Launched(address indexed coin, address indexed by, address vault, uint256 devBuy, uint256 tokensOut)',
+  'event Fee(address indexed coin, uint256 amount)',
 ]);
 const ERC20 = parseAbi(['function tokenURI() view returns (string)', 'function name() view returns (string)', 'function symbol() view returns (string)', 'function totalSupply() view returns (uint256)',
   'function balanceOf(address) view returns (uint256)', 'function allowance(address,address) view returns (uint256)', 'function approve(address,uint256) returns (bool)']);
@@ -133,7 +134,7 @@ async function latestCoins(n = 60) {
   return Promise.all(addrs.map(async (a, k) => {
     const info = await coinInfo(a);
     const [mc, day] = await Promise.all([mcOf(info), pub.readContract({ address: NET.launchpad, abi: LP, functionName: 'lastTradeDay', args: [a] })]);
-    return { ...info, mc, live: Number(day) >= today - 3, n: idx[k] };
+    return Object.assign(info, { mc, live: Number(day) >= today - 3, n: idx[k], vol: 0n, ts: 0 });
   }));
 }
 
@@ -147,20 +148,89 @@ function fillAvatars(list) { // images arrive after the list draws; swap them in
   for (const c of list) c.metaP?.then((m) => { if (!m?.image) return; document.querySelectorAll(`[data-av="${c.coin}"]`).forEach((el) => { el.innerHTML = `<img src="${esc(m.image)}" alt="" loading="lazy">`; }); });
 }
 
+// Event logs in chunks the public RPCs accept (they refuse big ranges)
+async function logsSince(fromBlock, event, maxChunks = 40) {
+  const head = await pub.getBlockNumber(), out = [];
+  for (let to = head, n = 0; to >= fromBlock && n < maxChunks; n++) {
+    const from = to - 9000n > fromBlock ? to - 9000n : fromBlock;
+    let got; for (let t = 0; t < 3 && !got; t++) got = await pub.getLogs({ address: NET.launchpad, event, fromBlock: from, toBlock: to }).catch(() => null);
+    if (got) out.push(...got);
+    to = from - 1n;
+  }
+  return { logs: out, head };
+}
+const EV_LAUNCH = LP.find((x) => x.name === 'Launched'), EV_FEE = LP.find((x) => x.name === 'Fee');
+function ago(sec) { const d = sec / 86400; return d >= 1 ? Math.floor(d) + 'd' : sec >= 3600 ? Math.floor(sec / 3600) + 'h' : Math.max(1, Math.floor(sec / 60)) + 'm'; }
+function hue(addr) { return parseInt(addr.slice(2, 8), 16) % 360; }
+function banner(c) {
+  const h = hue(c.coin);
+  return c.meta?.image ? `background:center/cover url('${esc(c.meta.image)}')` : `background:radial-gradient(120% 140% at 20% 0%,hsl(${h} 80% 55% / .55),transparent 60%),radial-gradient(90% 120% at 100% 100%,hsl(${(h + 60) % 360} 85% 50% / .45),transparent 55%),#04060c`;
+}
+function logoBg(c) { const h = hue(c.coin); return `background:radial-gradient(circle at 30% 30%,hsl(${h} 70% 45%),hsl(${(h + 40) % 360} 60% 18%))`; }
+
+let exploreState = { filter: 'all', sort: 'trend', q: '' };
 async function pageExplore() {
-  view().innerHTML = `<section class="wrap"><h1 class="ttl">Explore</h1>
-    <div id="strip" class="strip" aria-label="Trending"></div>
-    <div class="ledger" id="list" aria-live="polite"><p class="dim">Loading coins…</p></div></section>`;
+  view().innerHTML = `<section class="wrap ex">
+    <div class="exhead"><div class="exttl"><h1 class="ttl">Trending</h1><span class="alarm" id="alarm"><span class="dot"></span>Alarm armed</span></div>
+      <label class="gf search"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5.2" fill="none" stroke="#7F90B0" stroke-width="1.2"/><path d="M11 11l3.5 3.5" stroke="#7F90B0" stroke-width="1.2"/></svg><input class="val" id="q" placeholder="Name, ticker or 0x" aria-label="Search coins"></label></div>
+    <div class="strip" aria-label="Trending coins"><div class="track" id="track"></div></div>
+    <div class="exbar"><div class="tg big" id="filt" role="group" aria-label="Show">
+      <button type="button" class="val" data-v="all" aria-pressed="true">All</button><button type="button" class="val" data-v="new" aria-pressed="false">New</button><button type="button" class="val" data-v="live" aria-pressed="false">Live</button></div>
+      <div class="sortw"><button type="button" class="srt" id="srt" aria-haspopup="listbox" aria-expanded="false"><span id="srtL">Trending</span><svg width="11" height="7" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="#8C9BB8" stroke-width="1.3"/></svg></button>
+      <div class="menu2" id="srtM" role="listbox" hidden><button type="button" role="option" data-v="trend" aria-selected="true">Trending</button><button type="button" role="option" data-v="mc" aria-selected="false">Market cap</button><button type="button" role="option" data-v="new" aria-selected="false">Newest</button></div></div></div>
+    <div class="xlist"><div class="xrow xhead"><span>Coin</span><span>Market cap</span><span>24h volume</span><span class="hide-s">Age</span><span></span></div><div id="list" aria-live="polite"><p class="dim pad">Loading coins…</p></div></div></section>`;
+  const root = view(); glowCells(root); toggles(root);
+  let coins = [];
+  const draw = () => {
+    const q = exploreState.q.toLowerCase(), now = Date.now() / 1000;
+    let list = coins.filter((c) => !q || c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q) || c.coin.toLowerCase() === q);
+    if (exploreState.filter === 'new') list = list.filter((c) => c.ts && now - c.ts < 86400);
+    if (exploreState.filter === 'live') list = list.filter((c) => c.live);
+    const by = { trend: (a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1), mc: (a, b) => (b.mc > a.mc ? 1 : -1), new: (a, b) => b.n - a.n }[exploreState.sort];
+    list.sort(by);
+    $('#list').innerHTML = list.length ? list.map((c) => `<a class="xrow" href="#/coin/${c.coin}"><span class="xc"><span class="xl" data-av="${c.coin}" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span>
+        <span class="cn"><b>${esc(c.name)}</b><span>$${esc(c.symbol)}${c.live ? '' : ' · quiet'}</span></span></span>
+        <span class="num">${eth(c.mc, 2)} ETH</span><span class="num dim2">${c.vol ? eth(c.vol, 3) + ' ETH' : '–'}</span><span class="num dim2 hide-s">${c.ts ? ago(now - c.ts) : '–'}</span><span class="qbw"><span class="qb">Buy</span></span></a>`).join('')
+      : `<p class="dim pad">${coins.length ? 'No coins match. <button type="button" class="lnk" id="clr">Clear search</button>' : 'No coins yet. <a href="#/launch">Launch the first one</a>.'}</p>`;
+    $('#clr')?.addEventListener('click', () => { exploreState.q = ''; $('#q').value = ''; draw(); });
+  };
+  const drawStrip = () => {
+    const top = [...coins].sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
+    if (!top.length) { $('.strip').hidden = true; return; }
+    const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" aria-label="${esc(c.name)}, number ${i + 1}"><div class="tb" style="${banner(c)}"></div>
+      <span class="tl" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span><span class="tr">#${i + 1}</span>
+      <div class="tp"><div class="tk">${esc(c.symbol.toUpperCase())} <span>· ETH</span></div><div class="tm">${eth(c.mc, 2)} ETH</div>
+      <div class="ts"><span>Vol<b>${c.vol ? eth(c.vol, 2) : '0'}</b></span><span>Age<b>${c.ts ? ago(now - c.ts) : '–'}</b></span></div></div></a>`;
+    const html = top.map(card).join('');
+    $('#track').innerHTML = html + (top.length >= 4 ? html.replace(/class="tc"/g, 'class="tc" aria-hidden="true" tabindex="-1"') : '');
+    $('#track').classList.toggle('still', top.length < 4);
+  };
+  $('#q').addEventListener('input', (e) => { exploreState.q = e.target.value.trim(); draw(); });
+  $('#filt').addEventListener('pick', (e) => { exploreState.filter = e.detail; draw(); });
+  const menu = $('#srtM'), sb = $('#srt');
+  sb.addEventListener('click', () => { menu.hidden = !menu.hidden; sb.setAttribute('aria-expanded', String(!menu.hidden)); });
+  menu.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; exploreState.sort = b.dataset.v; $('#srtL').textContent = b.textContent;
+    menu.querySelectorAll('button').forEach((o) => o.setAttribute('aria-selected', String(o === b))); menu.hidden = true; sb.setAttribute('aria-expanded', 'false'); draw(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.sortw')) { menu.hidden = true; sb.setAttribute('aria-expanded', 'false'); } });
+  // the Q-day alarm: armed with its bounty, or tripped
+  if (NET.alarm) Promise.all([pub.getBalance({ address: NET.alarm }), pub.readContract({ address: NET.alarm, abi: parseAbi(['function tripped() view returns (bool)']), functionName: 'tripped' })])
+    .then(([b, t]) => { $('#alarm') && ($('#alarm').innerHTML = t ? '<span class="dot red"></span>Alarm tripped' : `<span class="dot"></span>Alarm armed<span class="sl">/</span><b>${eth(b, 3)} ETH</b>`); }).catch(() => {});
   try {
-    const coins = await latestCoins();
-    if (!coins.length) { $('#list').innerHTML = `<p class="dim">No coins yet. <a href="#/launch">Launch the first one</a>.</p>`; return; }
-    const top = [...coins].filter((c) => c.live).sort((a, b) => (b.mc > a.mc ? 1 : -1)).slice(0, 6);
-    $('#strip').innerHTML = top.map((c, i) => `<a class="card" href="#/coin/${c.coin}"><span class="rank">${i + 1}</span>${avatar(c.symbol, c)}
-      <span class="cn"><b>${esc(c.name)}</b><span>$${esc(c.symbol)}</span></span><span class="mc">${eth(c.mc, 2)} ETH</span></a>`).join('');
-    $('#list').innerHTML = coins.map((c) => `<a class="row" href="#/coin/${c.coin}">${avatar(c.symbol, c)}<span class="cn"><b>${esc(c.name)}</b><span>$${esc(c.symbol)}${c.live ? '' : ' · quiet'}</span></span>
-      <span class="num" data-l="Market cap">${eth(c.mc, 2)} ETH</span></a>`).join('');
-    fillAvatars(coins);
-  } catch (e) { $('#list').innerHTML = `<p class="bad">Couldn't load coins: ${esc(errText(e))}</p>`; }
+    coins = await latestCoins(200);
+    draw(); drawStrip();
+    // volume (from each trade's fee) and launch times come from the launchpad's own events
+    const [fees, launches] = await Promise.all([logsSince(0n, EV_FEE, 1), logsSince(NET.fromBlock || 0n, EV_LAUNCH)]);
+    const cutoff = fees.head - 7200n, feeSum = {};
+    for (const l of fees.logs) if (l.blockNumber >= cutoff) feeSum[l.args.coin.toLowerCase()] = (feeSum[l.args.coin.toLowerCase()] || 0n) + l.args.amount;
+    const blocks = [...new Set(launches.logs.map((l) => l.blockNumber))].slice(0, 200);
+    const times = Object.fromEntries(await Promise.all(blocks.map(async (b) => [b, Number((await pub.getBlock({ blockNumber: b })).timestamp)])));
+    const when = Object.fromEntries(launches.logs.map((l) => [l.args.coin.toLowerCase(), times[l.blockNumber]]));
+    const bps = await Promise.all(coins.map((c) => pub.readContract({ address: NET.launchpad, abi: parseAbi(['function fees() view returns (address)']), functionName: 'fees' })
+      .then((f) => pub.readContract({ address: f, abi: FEES, functionName: 'feeBps', args: [c.coin] })).catch(() => 0n)));
+    coins.forEach((c, i) => { const f = feeSum[c.coin.toLowerCase()] || 0n; c.vol = bps[i] ? f * 10000n / bps[i] : 0n; c.ts = when[c.coin.toLowerCase()]; });
+    draw(); drawStrip();
+    Promise.all(coins.map((c) => c.metaP)).then(() => { if ($('#list')) { draw(); drawStrip(); } });
+  } catch (e) { $('#list').innerHTML = `<p class="bad pad">Couldn't load coins: ${esc(errText(e))}</p>`; }
 }
 
 async function pageLaunch() {

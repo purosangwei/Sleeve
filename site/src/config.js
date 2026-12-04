@@ -5,6 +5,8 @@ export const NETS = {
     rpc: 'https://ethereum-sepolia-rpc.publicnode.com',
     explorer: 'https://sepolia.etherscan.io',
     launchpad: '0x944cFB670fc23959a6f4E70042E1F8f49288A0cC',
+    alarm: '0xb7baDE4420E6f78D609B5b3B6F47BB960062F54B',
+    fromBlock: 12271269n,
     router: '0x3A9D48AB9751398BbFa63ad67599Bb04e4BdF98b',
     quoter: '0x61B3f2011A92d183C7dbaDBdA940a7555Ccf9227',
     stateView: '0xE1Dd9c3fA50EDB962E442f60DfBc432e24537E4C',
@@ -14,6 +16,8 @@ export const NETS = {
     rpc: 'https://ethereum-rpc.publicnode.com',
     explorer: 'https://etherscan.io',
     launchpad: null, // set after the mainnet deploy
+    alarm: null,
+    fromBlock: 0n,
     router: '0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af',
     quoter: '0x52F0E24D1c21C8A0cB1e5a5dD6198556BD9E1203',
     stateView: '0x7fFE42C4a5DEeA5b0feC41C94C136Cf115597227',
