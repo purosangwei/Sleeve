@@ -176,7 +176,8 @@ test('distribute: fees reach SleeveFees, split as agreed, and count for the mete
   await w.swap(L.key, true, -10n * E, 10n * E); // 0.33 ETH fee
   assert.ok((await w.c.send(w.pad, call('distribute(address)', L.coin), 0n, at(EVE))).ok);
   assert.equal(await w.pending(L.coin), 0n);
-  assert.equal(big(await w.c.send(w.fees, call('owedToWallet(address)', BOB))), 2n * E / 10n);
+  assert.equal(big(await w.c.send(w.fees, call('owedToWallet(address)', BOB))), 19n * E / 100n); // 95% of the creator share
+  assert.equal(big(await w.c.send(w.fees, call('owedToWallet(address)', ME))), E / 100n); // the launcher keeps 5%
   assert.equal(big(await w.c.send(w.fees, call('treasuryDue()'))), 9n * E / 100n);
   assert.equal(big(await w.c.send(w.fees, call('alarmDue()'))), 3n * E / 100n);
   assert.equal(big(await w.c.send(w.fees, call('owedToHandle(bytes32)', EF))), E / 200n);

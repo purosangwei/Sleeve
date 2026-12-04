@@ -210,7 +210,7 @@ test('fees: split is 1% Sleeve (a tenth to research, 5% each), 0.3% bounty, crea
   const w = await world();
   const coins = [await w.newCoin(), await w.newCoin(), await w.newCoin()];
   for (const [i, bps] of [0, 100, 200].entries()) {
-    assert.ok((await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32)', coins[i].toString(), bps, bps ? BOB : 0, 0))).ok);
+    assert.ok((await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32,address)', coins[i].toString(), bps, bps ? BOB : 0, 0, bps ? BOB : 0))).ok);
     assert.equal(big(await w.c.send(w.fees, call('feeBps(address)', coins[i].toString()))), BigInt(130 + bps));
   }
   // a 10 ETH trade on the 2% coin pays 0.33 ETH
@@ -237,7 +237,7 @@ test('fees: split is 1% Sleeve (a tenth to research, 5% each), 0.3% bounty, crea
 
 test('fees: only the launcher registers and collects; bad creator settings are refused', async () => {
   const w = await world();
-  const reg = (bps, cr, h, from = ME) => w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32)', w.token.toString(), bps, cr, h), 0n, at(from));
+  const reg = (bps, cr, h, from = ME) => w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32,address)', w.token.toString(), bps, cr, h, cr), 0n, at(from));
   assert.equal((await reg(100, BOB, 0, EVE)).ok, false);
   assert.equal((await reg(150, BOB, 0)).ok, false); // only 0, 1 or 2%
   assert.equal((await reg(100, 0, 0)).ok, false); // no payee
@@ -256,7 +256,7 @@ test('fees: only the launcher registers and collects; bad creator settings are r
 
 test('fees: every Sleeve fee counts towards the activity meter', async () => {
   const w = await world();
-  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32)', w.token.toString(), 0, 0, 0));
+  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32,address)', w.token.toString(), 0, 0, 0, 0));
   w.c.warp(20 * 86400);
   assert.equal(big(await w.c.send(w.meter, call('isQuiet()'))), 1n);
   // 0.065 ETH fee on a 0% creator coin = 0.05 Sleeve + 0.015 bounty: an active day
@@ -266,7 +266,7 @@ test('fees: every Sleeve fee counts towards the activity meter', async () => {
 
 test('fees: a creator wallet withdraws; once locked, only its hash key can', async () => {
   const w = await world();
-  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32)', w.token.toString(), 200, ME, 0));
+  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32,address)', w.token.toString(), 200, ME, 0, ME));
   await w.c.send(w.fees, call('collect(address)', w.token.toString()), 33n * 10n ** 16n);
   await w.register();
   await w.trip();
@@ -293,7 +293,7 @@ test('fees: X accounts claim with the linked wallet\'s hash key (creator and res
   const w = await world();
   await w.register(KA, ATT);
   await w.register(K1, ME);
-  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32)', w.token.toString(), 100, 0, CREATOR_X));
+  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32,address)', w.token.toString(), 100, 0, CREATOR_X, 0));
   await w.c.send(w.fees, call('collect(address)', w.token.toString()), 23n * 10n ** 16n); // 10 ETH trade, 2.3%
   assert.equal(await owedH(w, CREATOR_X), 10n ** 17n);
 
@@ -336,7 +336,7 @@ test('fees: batches need the attester\'s hash key; a newer sign-in replaces an o
 
 test('fees: unclaimed money goes to the Sleeve vault only once the platform is quiet, and old claims die', async () => {
   const w = await world();
-  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32)', w.token.toString(), 200, ME, 0));
+  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32,address)', w.token.toString(), 200, ME, 0, ME));
   await w.c.send(w.fees, call('collect(address)', w.token.toString()), 33n * 10n ** 16n); // 0.08 Sleeve: active day
   assert.equal((await w.c.send(w.fees, call('sweep()'), 0n, at(EVE))).ok, false);
   w.c.warp(14 * 86400);
@@ -355,11 +355,20 @@ test('fees: unclaimed money goes to the Sleeve vault only once the platform is q
 
 test('fees: after Q-day the bounty share goes to the vault, so nothing gets stuck in a spent alarm', async () => {
   const w = await world();
-  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32)', w.token.toString(), 0, 0, 0));
+  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32,address)', w.token.toString(), 0, 0, 0, 0));
   await w.trip();
   const before = await w.c.balance(w.alarm);
   await w.c.send(w.fees, call('collect(address)', w.token.toString()), 13n * 10n ** 16n); // 0.1 Sleeve + 0.03 bounty
   assert.ok((await w.c.send(w.fees, call('flush()'))).ok);
   assert.equal(await w.c.balance(w.alarm), before);
   assert.equal(await w.c.balance(at(TREAS)), 12n * 10n ** 16n); // 0.09 + 0.03 (research 0.01 stays claimable)
+});
+
+test('fees: the launcher keeps 5% of the creator share when it goes to someone else', async () => {
+  const w = await world();
+  // ME launches, fees to an X account: ME keeps 5% of the creator share
+  await w.c.send(w.fees, call('registerCoin(address,uint16,address,bytes32,address)', w.token.toString(), 200, 0, CREATOR_X, ME));
+  assert.ok((await w.c.send(w.fees, call('collect(address)', w.token.toString()), 3300n)).ok);
+  assert.equal(big(await w.c.send(w.fees, call('owedToWallet(address)', ME))), 100n); // 5% of 2000
+  assert.equal(big(await w.c.send(w.fees, call('owedToHandle(bytes32)', CREATOR_X))), 1900n);
 });

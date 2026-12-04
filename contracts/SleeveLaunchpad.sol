@@ -22,7 +22,7 @@ interface ISleeveLadder {
 }
 
 interface ISleeveFees {
-    function registerCoin(address coin, uint16 creatorBps, address creator, bytes32 handle) external;
+    function registerCoin(address coin, uint16 creatorBps, address creator, bytes32 handle, address launcher) external;
     function revenue() external payable;
     function feeBps(address coin) external view returns (uint256);
     function collect(address coin) external payable;
@@ -192,7 +192,7 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
         if (plan.ladderCoins > MAX_LADDER || allocated + plan.ladderCoins >= SUPPLY / 2) revert BadPlan();
         _byTicker[tk].push(coin);
         lastTradeDay[coin] = uint32(block.timestamp / 1 days);
-        fees.registerCoin(coin, p.creatorBps, p.creator, p.handle);
+        fees.registerCoin(coin, p.creatorBps, p.creator, p.handle, msg.sender);
 
         PoolKey memory key = PoolKey({
             currency0: Currency.wrap(address(0)),

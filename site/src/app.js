@@ -273,8 +273,8 @@ async function pageLaunch() {
       <div class="gf c2" role="group" aria-labelledby="feeL"><span class="lbl" id="feeL">Creator fee</span><span class="row1 tg" id="fee">
         <button type="button" class="val" data-v="0" aria-pressed="false">0</button><button type="button" class="val" data-v="1" aria-pressed="true">1</button><button type="button" class="val" data-v="2" aria-pressed="false">2</button><span class="u sm">%</span></span><span class="hint" id="feeHint">2.3% per trade in total</span></div>
       <div class="gf c6" role="group" aria-labelledby="ftL" id="feeToBox"><span class="lbl" id="ftL">Creator fees go to</span>
-        <span class="row1 tg" id="feeTo"><button type="button" class="val sm" data-v="me" aria-pressed="true">Me</button><button type="button" class="val sm" data-v="wallet" aria-pressed="false">Another wallet</button><button type="button" class="val sm" data-v="x" aria-pressed="false">An X account</button>${NET.buyback ? '<button type="button" class="val sm" data-v="holders" aria-pressed="false">Holders</button>' : ''}</span>
-        <input class="val sm" id="feeAddr" placeholder="0x…" hidden><span class="row1" id="feeXw" hidden><span class="u sm" style="margin:0">@</span><input class="val sm" id="feeX" placeholder="handle"></span>
+        <span class="row1 tg" id="feeTo"><button type="button" class="val sm" data-v="me" aria-pressed="true">Me</button><button type="button" class="val sm" data-v="wallet" aria-pressed="false">Another wallet</button><button type="button" class="val sm" data-v="x" aria-pressed="false">An account</button>${NET.buyback ? '<button type="button" class="val sm" data-v="holders" aria-pressed="false">Holders</button>' : ''}</span>
+        <input class="val sm" id="feeAddr" placeholder="0x…" hidden><span class="row1 acct" id="feeXw" hidden><span class="sortw"><button type="button" class="srt sm" id="feeP" data-v="x" aria-haspopup="listbox" aria-expanded="false" aria-label="Platform"><span id="feePL">X</span><svg width="11" height="7" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="#8C9BB8" stroke-width="1.3"/></svg></button><span class="menu2 lft" id="feePM" role="listbox" hidden><button type="button" role="option" data-v="x" aria-selected="true">X</button><button type="button" role="option" data-v="github" aria-selected="false">GitHub</button><button type="button" role="option" data-v="tiktok" aria-selected="false">TikTok</button><button type="button" role="option" data-v="pumpfun" aria-selected="false">Pump.fun</button><button type="button" role="option" data-v="fomo" aria-selected="false">Fomo</button></span></span><span class="u sm" style="margin:0" id="feeAt">@</span><input class="val sm" id="feeX" placeholder="handle"></span>
         <span class="hint" id="feeToHint">Your connected wallet</span></div>
       <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">PNG, JPG or GIF, under 1 MB</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
       <label class="gf c4"><span class="lbl">About</span><textarea class="val sm" id="about" maxlength="280" rows="3" placeholder="One line people read first"></textarea></label>
@@ -345,12 +345,25 @@ async function pageLaunch() {
   let t0; $('#tick').addEventListener('input', () => { clearTimeout(t0); t0 = setTimeout(checkTicker, 250); });
   $('#buy').addEventListener('input', (e) => { hug(e.target); render(); });
   $('#mc').addEventListener('pick', render); $('#fee').addEventListener('pick', render);
-  const feeToHints = { me: 'Your connected wallet', wallet: 'Fees build up for this wallet to claim', x: 'Held for this X account. They claim after signing in with X, which opens soon', holders: 'Buys the coin back and burns it, so every holder owns more of a smaller supply' };
+  const feeToHints = { me: 'Your connected wallet', wallet: 'Fees build up for this wallet to claim', x: 'Held for this account. They claim in ETH after signing in, which opens soon', holders: 'Buys the coin back and burns it, so every holder owns more of a smaller supply' };
   $('#feeTo').addEventListener('pick', (e) => {
     $('#feeAddr').hidden = e.detail !== 'wallet'; $('#feeXw').hidden = e.detail !== 'x';
     $('#feeToHint').textContent = feeToHints[e.detail]; $('#feeToHint').className = 'hint';
     (e.detail === 'wallet' ? $('#feeAddr') : e.detail === 'x' ? $('#feeX') : null)?.focus();
   });
+  { // platform menu, in the site's own style. GitHub takes a user or owner/repo; the rest take a handle
+    const pb = $('#feeP'), pm = $('#feePM'), close = () => { pm.hidden = true; pb.setAttribute('aria-expanded', 'false'); };
+    pb.addEventListener('click', (e) => { e.preventDefault(); pm.hidden = !pm.hidden; pb.setAttribute('aria-expanded', String(!pm.hidden)); });
+    pm.addEventListener('click', (e) => {
+      const o = e.target.closest('[role=option]'); if (!o) return; e.preventDefault();
+      pm.querySelectorAll('[role=option]').forEach((b) => b.setAttribute('aria-selected', String(b === o)));
+      pb.dataset.v = o.dataset.v; $('#feePL').textContent = o.textContent; close();
+      const gh = o.dataset.v === 'github';
+      $('#feeAt').hidden = gh; $('#feeX').placeholder = gh ? 'user or owner/repo' : 'handle'; $('#feeX').focus();
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('#feeXw .sortw')) close(); });
+    pb.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  }
   $('#keyFile').addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try {
@@ -396,7 +409,13 @@ async function pageLaunch() {
         if (to === 'me') creator = me;
         else if (to === 'holders') creator = NET.buyback;
         else if (to === 'wallet') { const a = $('#feeAddr').value.trim(); if (!isAddress(a)) throw new Error('Check the wallet address for creator fees.'); creator = getAddress(a); }
-        else { const h = $('#feeX').value.trim().replace(/^@/, '').toLowerCase(); if (!/^[a-z0-9_]{1,15}$/.test(h)) throw new Error('Check the X handle for creator fees.'); handle = keccak256(new TextEncoder().encode(h)); }
+        else {
+          // X handles hash as they are (the research shares use the same form); other platforms carry a prefix
+          const pf = $('#feeP').dataset.v, h = $('#feeX').value.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/+$/, '').toLowerCase();
+          const ok = { x: /^[a-z0-9_]{1,15}$/, github: /^[a-z0-9-]{1,39}(\/[a-z0-9._-]{1,100})?$/, tiktok: /^[a-z0-9._]{2,24}$/, pumpfun: /^[a-z0-9_]{1,32}$/, fomo: /^[a-z0-9_.]{1,32}$/ }[pf];
+          if (!ok.test(h)) throw new Error('Check the account for creator fees.');
+          handle = keccak256(new TextEncoder().encode(pf === 'x' ? h : `${pf}:${h}`));
+        }
       }
       const p = { name: v.name, symbol: v.tick, creatorBps: v.fee * 100, creator, handle,
         vaultPubSeed: vault?.pubSeed || Z32, vaultRoot: vault?.root || Z32, startTick: START_TICKS[v.mc], maxLaunchFee: fee, uri };

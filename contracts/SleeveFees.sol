@@ -55,6 +55,7 @@ contract SleeveFees {
         uint16 creatorBps;
         address creator; // pay to this wallet, or
         bytes32 handle; // to this X account when creator is zero
+        address launcher; // whoever launched it; keeps 5% of the creator share when it goes to someone else
     }
 
     mapping(address => Coin) public coins;
@@ -151,12 +152,15 @@ contract SleeveFees {
 
     // ---------------- fees in ----------------
 
-    function registerCoin(address coin, uint16 creatorBps, address creator, bytes32 handle) external {
+    uint256 public constant LAUNCHER_PCT = 5;
+
+    function registerCoin(address coin, uint16 creatorBps, address creator, bytes32 handle, address launcher_) external {
         if (!isLauncher[msg.sender]) revert NotAllowed();
         if (coins[coin].live) revert Known();
         if (creatorBps != 0 && creatorBps != 100 && creatorBps != 200) revert BadFee();
         if (creatorBps != 0 && (creator == address(0)) == (handle == 0)) revert BadSetup(); // exactly one payee
-        coins[coin] = Coin(true, creatorBps, creator, handle);
+        // no launcher cut when the fees already go to the launcher's own wallet
+        coins[coin] = Coin(true, creatorBps, creator, handle, creator == launcher_ ? address(0) : launcher_);
         launcherOf[coin] = msg.sender;
         emit CoinRegistered(coin, creatorBps, creator, handle);
     }
@@ -182,12 +186,15 @@ contract SleeveFees {
 
         _credit(_handles[researchA], a);
         _credit(_handles[researchB], research - a);
+        uint256 toLauncher = c.launcher == address(0) ? 0 : toCreator * LAUNCHER_PCT / 100;
+        if (toLauncher != 0) _credit(_wallets[c.launcher], toLauncher);
+        toCreator -= toLauncher;
         bool toHolders = c.creator != address(0) && c.creator == buyback;
         if (toCreator != 0 && !toHolders) {
             if (c.creator != address(0)) _credit(_wallets[c.creator], toCreator);
             else _credit(_handles[c.handle], toCreator);
         }
-        totalOwed += research + (toHolders ? 0 : toCreator);
+        totalOwed += research + toLauncher + (toHolders ? 0 : toCreator);
         treasuryDue += platform - research;
         alarmDue += toAlarm;
         meter.record(platform);
