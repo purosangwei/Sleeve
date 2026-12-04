@@ -11,6 +11,27 @@ const PORT = Number(process.env.PORT || 10000);
 const JWT = process.env.PINATA_JWT || '';
 const MAX_BODY = 1.6 * 1024 * 1024, MAX_IMG = 1024 * 1024;
 const IMG_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+// IPFS reads go through here: files pinned by this server are kept, others are fetched once from public gateways and kept.
+const CACHE_DIR = path.join(process.env.TMPDIR || '/tmp', 'sleeve-ipfs'); fs.mkdirSync(CACHE_DIR, { recursive: true });
+const GATEWAYS = ['https://gateway.pinata.cloud/ipfs/', 'https://ipfs.io/ipfs/', 'https://dweb.link/ipfs/', 'https://w3s.link/ipfs/', 'https://4everland.io/ipfs/'];
+const CID = /^[A-Za-z0-9]{46,100}$/;
+function keep(cid, type, buf) { try { fs.writeFileSync(path.join(CACHE_DIR, cid), buf); fs.writeFileSync(path.join(CACHE_DIR, cid + '.type'), type); } catch {} }
+async function ipfs(cid) {
+  const f = path.join(CACHE_DIR, cid);
+  if (fs.existsSync(f)) return { type: fs.readFileSync(f + '.type', 'utf8'), buf: fs.readFileSync(f) };
+  for (const g of GATEWAYS) {
+    try {
+      const r = await fetch(g + cid, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) continue;
+      const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > MAX_IMG * 1.2) return null;
+      const type = (r.headers.get('content-type') || '').split(';')[0];
+      keep(cid, type, buf); return { type, buf };
+    } catch {}
+  }
+  return null;
+}
+const SAFE_TYPES = new Set(['application/json', 'image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+
 const PAGES = { '/': 'index.html', '/index.html': 'index.html', '/key.html': 'key.html' };
 
 // 12 pins per address per hour, so the key can't be drained.
@@ -58,10 +79,12 @@ async function handlePin(req, res) {
       const head = new Uint8Array(await img.slice(0, 12).arrayBuffer()); // check the file really is that kind of image
       const ok = ext === 'png' ? head[0] === 0x89 && head[1] === 0x50 : ext === 'jpg' ? head[0] === 0xff && head[1] === 0xd8 : ext === 'gif' ? head[0] === 0x47 && head[1] === 0x49 : head[8] === 0x57 && head[9] === 0x45;
       if (!ok) return send(400, { error: 'That file isn\'t a real image.' });
-      image = 'ipfs://' + await pin(img, `${symbol}.${ext}`);
+      const icid = await pin(img, `${symbol}.${ext}`); image = 'ipfs://' + icid;
+      keep(icid, img.type, Buffer.from(await img.arrayBuffer()));
     }
     const meta = { name, symbol, description: clean(fd.get('description'), 280), image, website, twitter, telegram, showName: true, createdOn: 'Sleeve' };
-    const cid = await pin(new Blob([JSON.stringify(meta)], { type: 'application/json' }), `${symbol}.json`);
+    const body = JSON.stringify(meta), cid = await pin(new Blob([body], { type: 'application/json' }), `${symbol}.json`);
+    keep(cid, 'application/json', Buffer.from(body));
     send(200, { uri: 'ipfs://' + cid, image });
   } catch (e) { send(502, { error: e.message }); }
 }
@@ -69,6 +92,16 @@ async function handlePin(req, res) {
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'POST' && url.pathname === '/api/pin') return void handlePin(req, res);
+  const m = /^\/ipfs\/([A-Za-z0-9]+)$/.exec(url.pathname);
+  if (req.method === 'GET' && m && CID.test(m[1])) {
+    return void ipfs(m[1]).then((got) => {
+      if (!got) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
+      // only images and JSON, never served as a page, so nothing pinned can run script on this site
+      const type = SAFE_TYPES.has(got.type) ? got.type : 'application/octet-stream';
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" });
+      res.end(got.buf);
+    });
+  }
   const file = PAGES[url.pathname];
   if (req.method !== 'GET' || !file) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',

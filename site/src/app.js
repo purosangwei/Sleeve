@@ -33,6 +33,18 @@ const KEY_T = { type: 'tuple', components: [{ name: 'currency0', type: 'address'
 const poolId = (coin) => keccak256(encodeAbiParameters([KEY_T], [keyOf(coin)]));
 const mcWei = (supply, sqrtP) => (sqrtP ? supply * (1n << 192n) / (sqrtP * sqrtP) : 0n);
 
+// ETH price in dollars, from Chainlink's ETH/USD feed on mainnet (also used on the Sepolia test site)
+let ethUsd = 0;
+const ethUsdP = createPublicClient({ chain: { id: 1, name: 'Ethereum', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [NETS.mainnet.rpc] } } }, transport: http(NETS.mainnet.rpc) })
+  .readContract({ address: '0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419', abi: parseAbi(['function latestRoundData() view returns (uint80,int256,uint256,uint256,uint80)']), functionName: 'latestRoundData' })
+  .then((r) => (ethUsd = Number(r[1]) / 1e8)).catch(() => 0);
+// market cap in dollars ($3.2k, $1.25M); falls back to ETH if the price can't be read
+function mcap(wei) {
+  const e = Number(formatEther(wei)); if (!ethUsd) return eth(wei, 2) + ' ETH';
+  const d = e * ethUsd;
+  return '$' + (d >= 1e9 ? (d / 1e9).toFixed(2) + 'B' : d >= 1e6 ? (d / 1e6).toFixed(2) + 'M' : d >= 1e3 ? (d / 1e3).toFixed(1) + 'k' : d.toFixed(0));
+}
+
 // ---------- small helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -113,7 +125,7 @@ async function coinInfo(coin) {
   return info;
 }
 // ipfs://CID → gateway URL, only for plain content ids (nothing that could break out of a URL or attribute)
-const gw = (u) => { const m = /^ipfs:\/\/([A-Za-z0-9]{20,100}(?:\/[A-Za-z0-9._-]{1,64})?)$/.exec(u || ''); return m ? GATEWAY + m[1] : ''; };
+const gw = (u) => { const m = /^ipfs:\/\/([A-Za-z0-9]{46,100})$/.exec(u || ''); return m ? GATEWAY + m[1] : ''; };
 const safeLink = (u, hosts) => { try { const x = new URL(u); if (x.protocol !== 'https:') return ''; if (hosts && !hosts.includes(x.hostname.replace(/^www\./, ''))) return ''; return x.href; } catch { return ''; } };
 async function loadMeta(uri) {
   const url = gw(uri); if (!url) return null;
@@ -204,7 +216,7 @@ async function pageExplore() {
     list.sort(by);
     $('#list').innerHTML = list.length ? list.map((c) => `<a class="xrow" href="#/coin/${c.coin}"><span class="xc"><span class="xl" data-av="${c.coin}" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span>
         <span class="cn"><b>${esc(c.name)}</b><span>$${esc(c.symbol)}${c.live ? '' : ' · quiet'}</span></span></span>
-        <span class="num">${eth(c.mc, 2)} ETH</span><span class="num dim2">${c.vol ? eth(c.vol, 3) + ' ETH' : '–'}</span><span class="num dim2 hide-s">${c.ts ? ago(now - c.ts) : '–'}</span><span class="qbw"><span class="qb">Buy</span></span></a>`).join('')
+        <span class="num">${mcap(c.mc)}</span><span class="num dim2">${c.vol ? eth(c.vol, 3) + ' ETH' : '–'}</span><span class="num dim2 hide-s">${c.ts ? ago(now - c.ts) : '–'}</span><span class="qbw"><span class="qb">Buy</span></span></a>`).join('')
       : `<p class="dim pad">${coins.length ? 'No coins match. <button type="button" class="lnk" id="clr">Clear search</button>' : 'No coins yet. <a href="#/launch">Launch the first one</a>.'}</p>`;
     $('#clr')?.addEventListener('click', () => { exploreState.q = ''; $('#q').value = ''; draw(); });
   };
@@ -213,7 +225,7 @@ async function pageExplore() {
     if (!top.length) { $('.strip').hidden = true; return; }
     const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" aria-label="${esc(c.name)}, number ${i + 1}"><div class="tb" style="${banner(c)}"></div>
       <span class="tl" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span><span class="tr">#${i + 1}</span>
-      <div class="tp"><div class="tk">${esc(c.symbol.toUpperCase())} <span>· ETH</span></div><div class="tm">${eth(c.mc, 2)} ETH</div>
+      <div class="tp"><div class="tk">${esc(c.symbol.toUpperCase())} <span>· ETH</span></div><div class="tm">${mcap(c.mc)}</div>
       <div class="ts"><span>Vol<b>${c.vol ? eth(c.vol, 2) : '0'}</b></span><span>Age<b>${c.ts ? ago(now - c.ts) : '–'}</b></span></div></div></a>`;
     const html = top.map(card).join('');
     $('#track').innerHTML = html + (top.length >= 4 ? html.replace(/class="tc"/g, 'class="tc" aria-hidden="true" tabindex="-1"') : '');
@@ -230,7 +242,7 @@ async function pageExplore() {
   if (NET.alarm) Promise.all([pub.getBalance({ address: NET.alarm }), pub.readContract({ address: NET.alarm, abi: parseAbi(['function tripped() view returns (bool)']), functionName: 'tripped' })])
     .then(([b, t]) => { $('#alarm') && ($('#alarm').innerHTML = t ? '<span class="dot red"></span>Alarm tripped' : `<span class="dot"></span>Alarm armed<span class="sl">/</span><b>${eth(b, 3)} ETH</b>`); }).catch(() => {});
   try {
-    coins = await latestCoins(200);
+    await ethUsdP; coins = await latestCoins(200);
     draw(); drawStrip();
     // volume (from each trade's fee) and launch times come from the launchpad's own events
     const [fees, launches] = await Promise.all([logsSince(0n, EV_FEE, 1), logsSince(NET.fromBlock || 0n, EV_LAUNCH)]);
@@ -255,7 +267,7 @@ async function pageLaunch() {
       <label class="gf c3"><span class="lbl">Name</span><input class="val" id="name" maxlength="32" placeholder="Canary" required></label>
       <label class="gf c3"><span class="lbl">Ticker</span><span class="row1"><span class="u">$</span><input class="val" id="tick" maxlength="10" placeholder="CANARY" required></span><span class="hint" id="tickHint">Letters and numbers</span></label>
       <div class="gf c2" role="group" aria-labelledby="mcL"><span class="lbl" id="mcL">Starting market cap</span><span class="row1 tg" id="mc">
-        <button type="button" class="val" data-v="2" aria-pressed="true">2</button><button type="button" class="val" data-v="3" aria-pressed="false">3</button><button type="button" class="val" data-v="4" aria-pressed="false">4</button><button type="button" class="val" data-v="5" aria-pressed="false">5</button><span class="u sm">ETH</span></span></div>
+        <button type="button" class="val" data-v="2" aria-pressed="true">2</button><button type="button" class="val" data-v="3" aria-pressed="false">3</button><button type="button" class="val" data-v="4" aria-pressed="false">4</button><button type="button" class="val" data-v="5" aria-pressed="false">5</button><span class="u sm">ETH</span></span><span class="hint" id="mcHint"></span></div>
       <label class="gf c2"><span class="lbl">Dev buy</span><span class="row1"><input class="val hug" id="buy" inputmode="decimal" value="0.1"><span class="u sm">ETH</span></span><span class="hint" id="buyHint"></span></label>
       <div class="gf c2" role="group" aria-labelledby="feeL"><span class="lbl" id="feeL">Creator fee</span><span class="row1 tg" id="fee">
         <button type="button" class="val" data-v="0" aria-pressed="false">0</button><button type="button" class="val" data-v="1" aria-pressed="true">1</button><button type="button" class="val" data-v="2" aria-pressed="false">2</button><span class="u sm">%</span></span><span class="hint" id="feeHint">2.3% per trade in total</span></div>
@@ -307,6 +319,7 @@ async function pageLaunch() {
     setOut($('#oPct'), (pct * 100).toFixed(pct && pct < 0.01 ? 2 : 1) + '%');
     setOut($('#oPay'), `${eth(parseEther(String(buy || 0)) + status.fee, 4)} ETH`);
     $('#buyHint').textContent = vault ? 'Goes into your vault' : 'Goes to your wallet';
+    $('#mcHint').textContent = ethUsd ? `About ${mcap(parseEther(String(v.mc)))}` : '';
     $('#feeHint').textContent = `${(1.3 + v.fee).toFixed(1)}% per trade in total`;
   }
   async function checkTicker() {
@@ -335,7 +348,7 @@ async function pageLaunch() {
     } catch { vault = null; $('#keyState').textContent = 'That isn\'t a Sleeve backup file'; }
     render();
   });
-  render();
+  render(); ethUsdP.then(render);
 
   const note = (t, cls = 'dim') => { const n = $('#note'); n.textContent = t; n.className = cls; };
   async function doLaunch() {
@@ -373,7 +386,12 @@ async function pageLaunch() {
       const rc = await pub.waitForTransactionReceipt({ hash });
       if (rc.status !== 'success') throw new Error('The launch failed onchain.');
       const ev = rc.logs.map((l) => { try { return decodeEventLog({ abi: LP, ...l }); } catch { return null; } }).find((e) => e?.eventName === 'Launched');
-      location.hash = '#/coin/' + ev.args.coin;
+      const nc = getAddress(ev.args.coin);
+      if (uri) { // show the image and links straight away, before any IPFS read
+        const meta = { image: image ? URL.createObjectURL(image) : '', description: about, website: lweb || '', twitter: lx || '', telegram: ltg || '' };
+        cache.set(nc, { coin: nc, name: v.name, symbol: v.tick, supply: 10n ** 27n, uri, meta, metaP: Promise.resolve(meta) });
+      }
+      location.hash = '#/coin/' + nc + '?new';
     } catch (e) { note(errText(e), 'bad'); }
     go.disabled = false;
   }
@@ -390,7 +408,7 @@ async function pageLaunch() {
   $('#go').addEventListener('click', doLaunch);
 }
 
-async function pageCoin(addr) {
+async function pageCoin(addr, fresh = false) {
   if (!isAddress(addr)) { view().innerHTML = `<section class="wrap"><p class="bad">That isn't a coin address.</p></section>`; return; }
   const coin = getAddress(addr);
   view().innerHTML = `<section class="wrap"><p class="dim">Loading…</p></section>`;
@@ -400,7 +418,12 @@ async function pageCoin(addr) {
   const fees = await pub.readContract({ address: NET.launchpad, abi: parseAbi(['function fees() view returns (address)']), functionName: 'fees' }).catch(() => null);
   const feeBps = fees ? await pub.readContract({ address: fees, abi: FEES, functionName: 'feeBps', args: [coin] }).catch(() => null) : null;
   const dex = NET.test ? '' : `<a href="https://dexscreener.com/ethereum/${coin}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener">GMGN</a>`;
-  view().innerHTML = `<section class="wrap two"><div class="col">
+  const share = `https://x.com/intent/post?text=${encodeURIComponent(`$${info.symbol} is live on Sleeve, quantum-safe from day one.\n\n${coin}`)}`;
+  const livePanel = fresh ? `<div class="live" role="status"><div class="lv1"><span class="xl big" data-av="${coin}" style="${logoBg(info)}">${esc(info.symbol.slice(0, 1).toUpperCase())}</span>
+      <div><div class="lvt">$${esc(info.symbol.toUpperCase())} is live</div><button type="button" class="ca" id="ca2" title="Copy">${coin}<span>Copy</span></button></div></div>
+      <p class="lvd" id="lvd"></p>
+      <div class="links">${NET.test ? `<a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>` : `<a href="https://dexscreener.com/ethereum/${coin}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener">GMGN</a><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>`}<a href="${share}" target="_blank" rel="noopener" class="btn sm">Share on X</a></div></div>` : '';
+  view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap two${fresh ? ' tight' : ''}"><div class="col">
     <div class="head">${avatar(info.symbol, info)}<div><h1 class="ttl sm">${esc(info.name)}</h1><div class="tick">$${esc(info.symbol)}</div></div></div>
     <p class="about" id="about"></p>
     <div class="outs three" aria-live="polite">
@@ -420,19 +443,21 @@ async function pageCoin(addr) {
     <div class="acts"><button type="button" class="btn" id="trade">Buy</button><span role="status" id="tnote" class="dim"></span></div>
   </aside></section>`;
   const root = view(); glowCells(root); toggles(root);
+  $('#ca2')?.addEventListener('click', () => { navigator.clipboard?.writeText(coin); $('#ca2 span').textContent = 'Copied'; setTimeout(() => $('#ca2') && ($('#ca2 span').textContent = 'Copy'), 1200); });
   info.metaP?.then((m) => {
-    if (!m || !$('#about') || !$('.links')) return;
+    if (!m || !$('#about')) return;
     $('#about').textContent = m.description;
-    if (m.image) $(`[data-av="${coin}"]`).innerHTML = `<img src="${esc(m.image)}" alt="">`;
+    if ($('#lvd')) $('#lvd').textContent = m.description;
+    if (m.image) document.querySelectorAll(`[data-av="${coin}"]`).forEach((el) => { el.innerHTML = `<img src="${esc(m.image)}" alt="">`; });
     const L = [['X', m.twitter], ['Telegram', m.telegram], ['Website', m.website]].filter((x) => x[1]);
-    $('.links').insertAdjacentHTML('beforeend', L.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener nofollow">${t}</a>`).join(''));
+    document.querySelectorAll('.links').forEach((box) => box.insertAdjacentHTML('beforeend', L.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener nofollow">${t}</a>`).join('')));
   });
   const amt = $('#amt'), hug = () => { amt.style.width = `calc(${Math.max(1, amt.value.length)}ch + 3px)`; }; hug();
   let bal = 0n, quoteOut = 0n, qseq = 0;
   const side = () => picked($('#side'));
   async function refresh() {
     if (!$('#cMc')) return;
-    try { setOut($('#cMc'), `${eth(await mcOf(info), 2)} ETH`); } catch {}
+    try { await ethUsdP; setOut($('#cMc'), mcap(await mcOf(info))); } catch {}
     if (me) { bal = await pub.readContract({ address: coin, abi: ERC20, functionName: 'balanceOf', args: [me] }); if ($('#cBal')) setOut($('#cBal'), big(coinsOf(bal))); }
   }
   function amountIn() {
@@ -497,7 +522,7 @@ function route() {
   const h = location.hash.replace(/^#/, '') || '/';
   document.querySelectorAll('nav [data-r]').forEach((a) => a.setAttribute('aria-current', h.startsWith(a.dataset.r) && (a.dataset.r !== '/' || h === '/') ? 'page' : 'false'));
   if (h.startsWith('/launch')) return pageLaunch();
-  if (h.startsWith('/coin/')) return pageCoin(h.slice(6));
+  if (h.startsWith('/coin/')) { const [a, q] = h.slice(6).split('?'); return pageCoin(a, q === 'new'); }
   return pageExplore();
 }
 function rain() {

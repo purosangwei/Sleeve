@@ -9,7 +9,7 @@ const js = execFileSync('node_modules/@esbuild/linux-x64/bin/esbuild', ['src/app
 const hash = createHash('sha256').update(js).digest('base64');
 const rpcs = [...new Set(Object.values(NETS).map((n) => new URL(n.rpc).origin))].join(' ');
 const csp = [`default-src 'none'`, `script-src 'sha256-${hash}'`, `style-src 'unsafe-inline' https://fonts.googleapis.com`, `font-src https://fonts.gstatic.com`,
-  `connect-src 'self' ${rpcs} https://ipfs.io`, `img-src data: blob: https://ipfs.io`, `frame-src https://dexscreener.com`, `base-uri 'none'`, `form-action 'none'`].join('; ');
+  `connect-src 'self' ${rpcs}`, `img-src 'self' data: blob:`, `frame-src https://dexscreener.com`, `base-uri 'none'`, `form-action 'none'`].join('; ');
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', fs.readFileSync('src/index.html', 'utf8').replace('__CSP__', csp).replace('__APP__', () => js));
 fs.copyFileSync('../web/key.html', 'dist/key.html');

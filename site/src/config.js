@@ -26,4 +26,4 @@ export const NETS = {
 export const PERMIT2 = '0x000000000022D473030F116dDEE9F6B43aC78BA3';
 export const START_TICKS = { 2: 200200, 3: 196200, 4: 193400, 5: 191200 };
 export const TICK_SPACING = 200;
-export const GATEWAY = 'https://ipfs.io/ipfs/';
+export const GATEWAY = '/ipfs/'; // the site's own server, which keeps a copy
