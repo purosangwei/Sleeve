@@ -244,7 +244,7 @@ async function pageLaunch() {
         <button type="button" class="val" data-v="2" aria-pressed="true">2</button><button type="button" class="val" data-v="3" aria-pressed="false">3</button><button type="button" class="val" data-v="4" aria-pressed="false">4</button><button type="button" class="val" data-v="5" aria-pressed="false">5</button><span class="u sm">ETH</span></span></div>
       <label class="gf c2"><span class="lbl">Dev buy</span><span class="row1"><input class="val hug" id="buy" inputmode="decimal" value="0.1"><span class="u sm">ETH</span></span><span class="hint" id="buyHint"></span></label>
       <div class="gf c2" role="group" aria-labelledby="feeL"><span class="lbl" id="feeL">Creator fee</span><span class="row1 tg" id="fee">
-        <button type="button" class="val" data-v="0" aria-pressed="false">0%</button><button type="button" class="val" data-v="1" aria-pressed="true">1%</button><button type="button" class="val" data-v="2" aria-pressed="false">2%</button></span><span class="hint">Plus 1.3% to Sleeve and the alarm</span></div>
+        <button type="button" class="val" data-v="0" aria-pressed="false">0</button><button type="button" class="val" data-v="1" aria-pressed="true">1</button><button type="button" class="val" data-v="2" aria-pressed="false">2</button><span class="u sm">%</span></span><span class="hint" id="feeHint">2.3% per trade in total</span></div>
       <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">PNG, JPG or GIF, under 1 MB</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
       <label class="gf c4"><span class="lbl">About</span><textarea class="val sm" id="about" maxlength="280" rows="3" placeholder="One line people read first"></textarea></label>
       <details class="c6 more"><summary>Links</summary><div class="grid">
@@ -288,6 +288,7 @@ async function pageLaunch() {
     setOut($('#oPct'), (pct * 100).toFixed(pct && pct < 0.01 ? 2 : 1) + '%');
     setOut($('#oPay'), `${eth(parseEther(String(buy || 0)) + status.fee, 4)} ETH`);
     $('#buyHint').textContent = vault ? 'Goes into your vault' : 'Goes to your wallet';
+    $('#feeHint').textContent = `${(1.3 + v.fee).toFixed(1)}% per trade in total`;
   }
   async function checkTicker() {
     const t = $('#tick').value.trim(), h = $('#tickHint'), my = ++seq;
