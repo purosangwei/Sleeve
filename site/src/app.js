@@ -424,13 +424,13 @@ async function pageCoin(addr, fresh = false) {
     Website: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>' };
   const share = `https://x.com/intent/post?text=${encodeURIComponent(`$${info.symbol} is live on Sleeve, quantum-safe from day one.\n\n${coin}`)}`;
   const livePanel = fresh ? `<div class="live" role="status"><div class="lv1"><span class="xl big" data-av="${coin}" style="${logoBg(info)}">${esc(info.symbol.slice(0, 1).toUpperCase())}</span>
-      <div><div class="lvt">$${esc(info.symbol.toUpperCase())} is live</div><button type="button" class="ca" id="ca2" title="Copy">${coin}<span>Copy</span></button></div></div>
+      <div><div class="lvt">$${esc(info.symbol.toUpperCase())} is live</div><button type="button" class="gf ca caf" id="ca2" title="Copy">${coin}<span>Copy</span></button></div></div>
       <p class="lvd" id="lvd"></p>
       <div class="links">${NET.test ? `<a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>` : `<a href="https://dexscreener.com/ethereum/${coin}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener">GMGN</a><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>`}<a href="${share}" target="_blank" rel="noopener" class="btn sm">Share on X</a></div></div>` : '';
   view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap two${fresh ? ' tight' : ''}"><div class="col">
     <div class="head">${avatar(info.symbol, info)}<div><h1 class="ttl sm">${esc(info.name)}</h1><div class="tick">$${esc(info.symbol)}</div></div></div>
     <p class="about" id="about"></p>
-    <button type="button" class="ca" id="copy" title="Copy the contract address">${coin}<span class="cpy">Copy</span></button>
+    <button type="button" class="gf ca caf" id="copy" title="Copy the contract address">${coin}<span class="cpy">Copy</span></button>
     <div class="outs three" aria-live="polite">
       <div class="gf out"><span class="lbl">Market cap</span><span class="v" id="cMc">…</span></div>
       <div class="gf out"><span class="lbl">Fee</span><span class="v">${feeBps != null ? (Number(feeBps) / 100).toFixed(1) + '%' : '…'}</span></div>
