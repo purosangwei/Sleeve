@@ -11,6 +11,10 @@ interface IAlarm {
     function tripped() external view returns (bool);
 }
 
+interface IBuyback {
+    function fund(address coin) external payable;
+}
+
 interface IMeter {
     function record(uint256 fee) external;
     function isQuiet() external view returns (bool);
@@ -38,7 +42,13 @@ contract SleeveFees {
     bytes32 public immutable researchA; // keccak of the lowercase X handle, e.g. "ethereumfdn"
     bytes32 public immutable researchB;
 
-    address public launcher; // the only caller of registerCoin and collect; set once
+    // Launchpads that may register coins and send fees. The deployer can add more (a future stock-pair launchpad,
+    // say) until it locks the list for good. Adding one can't move or redirect any fee already owed.
+    mapping(address => bool) public isLauncher;
+    mapping(address => address) public launcherOf; // which launchpad made each coin
+    bool public launchersLocked;
+    // Coins whose creator chose "holders": their creator share goes here and buys the coin back to burn it.
+    address public immutable buyback;
 
     struct Coin {
         bool live;
@@ -77,6 +87,8 @@ contract SleeveFees {
     event Claimed(bytes32 indexed handle, address indexed to, uint256 amount);
     event Swept(uint64 era, uint256 amount);
     event Revenue(uint256 amount, uint256 research);
+    event LauncherAdded(address launcher);
+    event LaunchersLocked();
 
     error NotAllowed();
     error BadSetup();
@@ -105,7 +117,8 @@ contract SleeveFees {
         address treasury_,
         address attester_,
         bytes32 researchA_,
-        bytes32 researchB_
+        bytes32 researchB_,
+        address buyback_
     ) {
         if (
             registry_.code.length == 0 || meter_.code.length == 0 || alarm_.code.length == 0
@@ -119,22 +132,32 @@ contract SleeveFees {
         attester = attester_;
         researchA = researchA_;
         researchB = researchB_;
+        buyback = buyback_;
         deployer = msg.sender;
     }
 
-    function setLauncher(address launcher_) external {
-        if (msg.sender != deployer || launcher != address(0) || launcher_ == address(0)) revert NotAllowed();
-        launcher = launcher_;
+    function addLauncher(address launcher_) external {
+        if (msg.sender != deployer || launchersLocked || launcher_ == address(0)) revert NotAllowed();
+        isLauncher[launcher_] = true;
+        emit LauncherAdded(launcher_);
+    }
+
+    /// @notice Close the launchpad list for good. After this nobody can add one.
+    function lockLaunchers() external {
+        if (msg.sender != deployer) revert NotAllowed();
+        launchersLocked = true;
+        emit LaunchersLocked();
     }
 
     // ---------------- fees in ----------------
 
     function registerCoin(address coin, uint16 creatorBps, address creator, bytes32 handle) external {
-        if (msg.sender != launcher) revert NotAllowed();
+        if (!isLauncher[msg.sender]) revert NotAllowed();
         if (coins[coin].live) revert Known();
         if (creatorBps != 0 && creatorBps != 100 && creatorBps != 200) revert BadFee();
         if (creatorBps != 0 && (creator == address(0)) == (handle == 0)) revert BadSetup(); // exactly one payee
         coins[coin] = Coin(true, creatorBps, creator, handle);
+        launcherOf[coin] = msg.sender;
         emit CoinRegistered(coin, creatorBps, creator, handle);
     }
 
@@ -145,7 +168,7 @@ contract SleeveFees {
 
     /// @notice The launcher sends the whole fee for one trade here, in ETH.
     function collect(address coin) external payable {
-        if (msg.sender != launcher) revert NotAllowed();
+        if (msg.sender != launcherOf[coin]) revert NotAllowed();
         Coin memory c = coins[coin];
         if (!c.live) revert NotAllowed();
         uint256 v = msg.value;
@@ -159,21 +182,23 @@ contract SleeveFees {
 
         _credit(_handles[researchA], a);
         _credit(_handles[researchB], research - a);
-        if (toCreator != 0) {
+        bool toHolders = c.creator != address(0) && c.creator == buyback;
+        if (toCreator != 0 && !toHolders) {
             if (c.creator != address(0)) _credit(_wallets[c.creator], toCreator);
             else _credit(_handles[c.handle], toCreator);
         }
-        totalOwed += research + toCreator;
+        totalOwed += research + (toHolders ? 0 : toCreator);
         treasuryDue += platform - research;
         alarmDue += toAlarm;
         meter.record(platform);
         emit Collected(coin, v, platform, research, toAlarm, toCreator);
+        if (toHolders && toCreator != 0) IBuyback(buyback).fund{value: toCreator}(coin); // last: buys back and burns later
     }
 
     /// @notice Other Sleeve revenue from the launcher (repeat-ticker fees). Split like the platform fee: a tenth to
     ///         research, the rest to the vault, and it counts towards the activity meter.
     function revenue() external payable {
-        if (msg.sender != launcher) revert NotAllowed();
+        if (!isLauncher[msg.sender]) revert NotAllowed();
         uint256 v = msg.value;
         if (v == 0) return;
         uint256 research = v * RESEARCH_PCT / 100;

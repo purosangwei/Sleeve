@@ -27,6 +27,7 @@ const QT = parseAbi(['function quoteExactInputSingle(((address currency0,address
 const P2 = parseAbi(['function approve(address,address,uint160,uint48)', 'function allowance(address,address,address) view returns (uint160,uint48,uint48)']);
 const UR = parseAbi(['function execute(bytes commands, bytes[] inputs, uint256 deadline) payable']);
 const FEES = parseAbi(['function feeBps(address) view returns (uint256)']);
+const BB = parseAbi(['function pot(address) view returns (uint256)', 'function burned(address) view returns (uint256)', 'function burn(address,uint256) returns (uint256)']);
 
 const keyOf = (coin) => ({ currency0: ZERO, currency1: coin, fee: 0, tickSpacing: 200, hooks: NET.launchpad });
 const KEY_T = { type: 'tuple', components: [{ name: 'currency0', type: 'address' }, { name: 'currency1', type: 'address' }, { name: 'fee', type: 'uint24' }, { name: 'tickSpacing', type: 'int24' }, { name: 'hooks', type: 'address' }] };
@@ -272,7 +273,7 @@ async function pageLaunch() {
       <div class="gf c2" role="group" aria-labelledby="feeL"><span class="lbl" id="feeL">Creator fee</span><span class="row1 tg" id="fee">
         <button type="button" class="val" data-v="0" aria-pressed="false">0</button><button type="button" class="val" data-v="1" aria-pressed="true">1</button><button type="button" class="val" data-v="2" aria-pressed="false">2</button><span class="u sm">%</span></span><span class="hint" id="feeHint">2.3% per trade in total</span></div>
       <div class="gf c6" role="group" aria-labelledby="ftL" id="feeToBox"><span class="lbl" id="ftL">Creator fees go to</span>
-        <span class="row1 tg" id="feeTo"><button type="button" class="val sm" data-v="me" aria-pressed="true">Me</button><button type="button" class="val sm" data-v="wallet" aria-pressed="false">Another wallet</button><button type="button" class="val sm" data-v="x" aria-pressed="false">An X account</button></span>
+        <span class="row1 tg" id="feeTo"><button type="button" class="val sm" data-v="me" aria-pressed="true">Me</button><button type="button" class="val sm" data-v="wallet" aria-pressed="false">Another wallet</button><button type="button" class="val sm" data-v="x" aria-pressed="false">An X account</button>${NET.buyback ? '<button type="button" class="val sm" data-v="holders" aria-pressed="false">Holders</button>' : ''}</span>
         <input class="val sm" id="feeAddr" placeholder="0x…" hidden><span class="row1" id="feeXw" hidden><span class="u sm" style="margin:0">@</span><input class="val sm" id="feeX" placeholder="handle"></span>
         <span class="hint" id="feeToHint">Your connected wallet</span></div>
       <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">PNG, JPG or GIF, under 1 MB</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
@@ -344,7 +345,7 @@ async function pageLaunch() {
   let t0; $('#tick').addEventListener('input', () => { clearTimeout(t0); t0 = setTimeout(checkTicker, 250); });
   $('#buy').addEventListener('input', (e) => { hug(e.target); render(); });
   $('#mc').addEventListener('pick', render); $('#fee').addEventListener('pick', render);
-  const feeToHints = { me: 'Your connected wallet', wallet: 'Fees build up for this wallet to claim', x: 'Held for this X account. They claim after signing in with X, which opens soon' };
+  const feeToHints = { me: 'Your connected wallet', wallet: 'Fees build up for this wallet to claim', x: 'Held for this X account. They claim after signing in with X, which opens soon', holders: 'Buys the coin back and burns it, so every holder owns more of a smaller supply' };
   $('#feeTo').addEventListener('pick', (e) => {
     $('#feeAddr').hidden = e.detail !== 'wallet'; $('#feeXw').hidden = e.detail !== 'x';
     $('#feeToHint').textContent = feeToHints[e.detail]; $('#feeToHint').className = 'hint';
@@ -393,6 +394,7 @@ async function pageLaunch() {
       if (v.fee) {
         const to = picked($('#feeTo'));
         if (to === 'me') creator = me;
+        else if (to === 'holders') creator = NET.buyback;
         else if (to === 'wallet') { const a = $('#feeAddr').value.trim(); if (!isAddress(a)) throw new Error('Check the wallet address for creator fees.'); creator = getAddress(a); }
         else { const h = $('#feeX').value.trim().replace(/^@/, '').toLowerCase(); if (!/^[a-z0-9_]{1,15}$/.test(h)) throw new Error('Check the X handle for creator fees.'); handle = keccak256(new TextEncoder().encode(h)); }
       }
@@ -458,6 +460,7 @@ async function pageCoin(addr, fresh = false) {
     ${NET.test ? '' : `<iframe class="chart" title="Chart" src="https://dexscreener.com/ethereum/${coin}?embed=1&theme=dark&info=0&trades=0" loading="lazy"></iframe>`}
     <div class="charts">${dex}<a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a></div>
     <div class="socials" id="socials"></div>
+    <div class="bb" id="bb" hidden><span class="lbl">Holder buyback</span><span id="bbv"></span><button type="button" class="lnk" id="bbGo" hidden>Burn now</button></div>
     <div class="chartw" id="chartw"><div class="chhead"><span class="lbl">Market cap</span><span class="chv" id="chv"></span></div><svg id="ch" viewBox="0 0 640 200" preserveAspectRatio="none" aria-label="Market cap chart"></svg><p class="dim small" id="chnote">Loading trades…</p></div>
     <div class="trades"><div class="trow thead"><span>Type</span><span>ETH</span><span>Coins</span><span>Market cap</span><span class="hide-s">Wallet</span><span>Age</span></div><div id="tlist"></div></div>
   </div>
@@ -488,7 +491,20 @@ async function pageCoin(addr, fresh = false) {
     if (!$('#cMc')) return;
     try { await ethUsdP; setOut($('#cMc'), mcap(await mcOf(info))); } catch {}
     if (me) { bal = await pub.readContract({ address: coin, abi: ERC20, functionName: 'balanceOf', args: [me] }); if ($('#cBal')) setOut($('#cBal'), big(coinsOf(bal))); }
+    if (NET.buyback && $('#bb')) try {
+      const [pot, burned] = await Promise.all(['pot', 'burned'].map((f) => pub.readContract({ address: NET.buyback, abi: BB, functionName: f, args: [coin] })));
+      if (pot || burned) {
+        $('#bb').hidden = false;
+        $('#bbv').textContent = `${big(coinsOf(burned))} burned${pot ? ` · ${(Number(pot) / 1e18).toFixed(4)} ETH waiting` : ''}`;
+        $('#bbGo').hidden = pot < 2000000000000000n;
+      }
+    } catch {}
   }
+  $('#bbGo')?.addEventListener('click', async () => {
+    const b = $('#bbGo'); b.disabled = true; b.textContent = 'Burning…';
+    try { await send({ address: NET.buyback, abi: BB, functionName: 'burn', args: [coin, 0n] }); b.textContent = 'Burned'; refresh(); }
+    catch (e) { b.textContent = 'Burn now'; b.disabled = false; }
+  });
   function amountIn() {
     const s = amt.value.trim();
     if (side() === 'sell' && s.endsWith('%')) return bal * BigInt(Math.round(Math.min(100, parseFloat(s) || 0) * 100)) / 10000n;

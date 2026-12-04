@@ -2,9 +2,10 @@
 //
 //   node launch.mjs --name "Canary" --ticker CANARY --start 2 --fee 1 --buy 0.05
 //   options: --start 2|3|4|5 (ETH)  --fee 0|1|2 (%)  --buy ETH  --x handle (fees to an X account instead of you)
+//            --to 0x… (fees to another wallet)  --to holders (fees buy the coin back and burn it)
 //            --vault path/to/backup.json (first buy goes into a quantum-safe vault under that key)  --yes (skip the PvP prompt)
 import readline from 'node:readline/promises';
-import { parseAbi, parseEther, formatEther, keccak256, toHex, decodeEventLog } from 'viem';
+import { parseAbi, parseEther, formatEther, keccak256, toHex, decodeEventLog , getAddress } from 'viem';
 import { env, clients, read, deployments, backupKey } from './common.mjs';
 process.on('uncaughtException', (e) => { console.error('\n' + (e.shortMessage || e.message)); process.exit(1); });
 
@@ -43,7 +44,9 @@ if (fee > 0n && !args.yes) {
 
 const p = {
   name, symbol: ticker, creatorBps: feePct * 100,
-  creator: feePct === 0 || args.x ? '0x0000000000000000000000000000000000000000' : account.address,
+  // --to holders: the creator fee buys the coin back and burns it. --to 0x…: fees build up for that wallet.
+  creator: feePct === 0 || args.x ? '0x0000000000000000000000000000000000000000'
+    : args.to === 'holders' ? dep.buyback : args.to ? getAddress(args.to) : account.address,
   handle: feePct === 0 ? '0x' + '0'.repeat(64) : handle,
   vaultPubSeed: vault.pubSeed, vaultRoot: vault.root, startTick: art.startTicks[start],
   uri: args.uri || '',

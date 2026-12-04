@@ -47,7 +47,9 @@ async function world() {
   const pmr = await c.send(undefined, '0x' + poolManagerBytecode() + word(ME));
   assert.ok(pmr.ok, 'pool manager deploy');
   const pm = pmr.address;
-  const fees = await c.deploy('SleeveFees.sol', 'SleeveFees', [reg.toString(), meter.toString(), alarm.toString(), TREAS, ATT, EF, P11]);
+  const buyback = await c.deploy('SleeveBuyback.sol', 'SleeveBuyback', [pm.toString()]);
+  const fees = await c.deploy('SleeveFees.sol', 'SleeveFees', [reg.toString(), meter.toString(), alarm.toString(), TREAS, ATT, EF, P11, buyback.toString()]);
+  assert.ok((await c.send(buyback, call('setFees(address)', fees.toString()))).ok);
   await c.send(meter, call('setRecorder(address)', fees.toString()));
 
   // Mine a CREATE2 salt that puts the hook on an address with exactly its permission bits.
@@ -65,7 +67,7 @@ async function world() {
   const dr = await c.send(d2, '0x' + selector('deploy(bytes32,bytes)') + word(salt) + word(0x40) + word(len) + init.padEnd(Math.ceil(len / 32) * 64, '0'));
   assert.ok(dr.ok, 'launchpad deploy');
   const pad = at(addr);
-  assert.ok((await c.send(fees, call('setLauncher(address)', addr))).ok);
+  assert.ok((await c.send(fees, call('addLauncher(address)', addr))).ok);
   assert.ok((await c.send(ladder, call('setLaunchpad(address)', addr))).ok);
   const router = await c.deploy('test/V4Mocks.sol', 'TestRouter', [pm.toString()]);
 
@@ -82,7 +84,7 @@ async function world() {
   };
   const bal = async (tok, a) => big(await c.send(at(tok), call('balanceOf(address)', a)));
   const pending = async (coin) => big(await c.send(pad, call('pending(address)', coin)));
-  return { c, pm, fees, reg, pad, addr, router, alarm, meter, launch, swap, bal, pending, ladder };
+  return { c, pm, fees, reg, pad, addr, router, alarm, meter, launch, swap, bal, pending, ladder, buyback };
 }
 
 const trip = async (w) => {
@@ -442,4 +444,21 @@ test('flagship: buying through the range sells out steps into ETH for the payee,
   assert.ok(r.ok);
   assert.equal(await owed(w, ATT), 0n);
   assert.equal(await w.c.balance(at(ATT)) - before, due);
+});
+
+test('holders: a coin whose creator fee goes to holders buys itself back and burns it', async () => {
+  const w = await world();
+  const L = await w.launch({ symbol: 'HODL', bps: 200, creator: w.buyback.toString() });
+  assert.ok(L.ok);
+  for (let i = 0; i < 4; i++) assert.ok((await w.swap(L.key, true, -E, E)).ok);
+  assert.ok((await w.c.send(w.pad, call('distribute(address)', L.coin))).ok);
+  const potBefore = big(await w.c.send(w.buyback, call('pot(address)', L.coin)));
+  assert.ok(potBefore > 0n, 'the holder share arrived');
+  const deadBefore = await w.bal(L.coin, DEAD);
+  const r = await w.c.send(w.buyback, call('burn(address,uint256)', L.coin, 0), 0n, at(EVE)); // anyone can trigger it
+  assert.ok(r.ok);
+  assert.equal(big(await w.c.send(w.buyback, call('pot(address)', L.coin))), 0n);
+  assert.ok(await w.bal(L.coin, DEAD) > deadBefore, 'coins burned');
+  assert.equal((await w.c.send(w.buyback, call('fund(address)', L.coin), E, at(EVE))).ok, false, 'only the fee contract funds it');
+  console.log(`    holder share ${Number(potBefore) / 1e18} ETH bought back and burned, gas ${r.gas}`);
 });

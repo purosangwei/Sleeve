@@ -58,9 +58,9 @@ async function world() {
   const meter = await c.deploy('ActivityMeter.sol', 'ActivityMeter');
   const alarm = await c.deploy('test/Mocks.sol', 'QAlarmTest', [canaryAddr, owner.toString(), meter.toString()]);
   const reg = await c.deploy('KeyRegistry.sol', 'KeyRegistry', [alarm.toString()]);
-  const fees = await c.deploy('SleeveFees.sol', 'SleeveFees', [reg.toString(), meter.toString(), alarm.toString(), TREAS, ATT, EF, P11]);
+  const fees = await c.deploy('SleeveFees.sol', 'SleeveFees', [reg.toString(), meter.toString(), alarm.toString(), TREAS, ATT, EF, P11, '0x0000000000000000000000000000000000000000']);
   await c.send(meter, call('setRecorder(address)', fees.toString()));
-  assert.ok((await c.send(fees, call('setLauncher(address)', ME))).ok);
+  assert.ok((await c.send(fees, call('addLauncher(address)', ME))).ok);
 
   const newCoin = async () => {
     const r = await c.send(undefined, '0x' + bytecode('QToken.sol', 'QToken') + encodeToken('Canary', 'CANARY', SUPPLY, ME, reg.toString()));
@@ -245,7 +245,13 @@ test('fees: only the launcher registers and collects; bad creator settings are r
   assert.ok((await reg(100, 0, CREATOR_X)).ok);
   assert.equal((await reg(100, 0, CREATOR_X)).ok, false); // once
   assert.equal((await w.c.send(w.fees, call('collect(address)', w.token.toString()), E, at(EVE))).ok, false);
-  assert.equal((await w.c.send(w.fees, call('setLauncher(address)', EVE))).ok, false); // fixed forever
+  assert.equal((await w.c.send(w.fees, call('addLauncher(address)', EVE), 0n, at(EVE))).ok, false); // only the deployer adds launchpads
+  // a second launchpad can be added, but it can't send fees for a coin it didn't make
+  assert.ok((await w.c.send(w.fees, call('addLauncher(address)', EVE))).ok);
+  assert.equal((await w.c.send(w.fees, call('collect(address)', w.token.toString()), E, at(EVE))).ok, false);
+  // once locked, the list is fixed for good
+  assert.ok((await w.c.send(w.fees, call('lockLaunchers()'))).ok);
+  assert.equal((await w.c.send(w.fees, call('addLauncher(address)', BOB))).ok, false);
 });
 
 test('fees: every Sleeve fee counts towards the activity meter', async () => {

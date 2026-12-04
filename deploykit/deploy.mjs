@@ -42,8 +42,10 @@ const meter = create('meter', 'ActivityMeter');
 // An unclaimed bounty can only ever go back to the vault; no wallet key controls it.
 const alarm = create('alarm', 'QAlarm', enc('uint256,uint256,address,address', [BigInt(art.canary.counter), BigInt(art.canary.y), vault, meter]));
 const registry = create('registry', 'KeyRegistry', enc('address', [alarm]));
-const fees = create('fees', 'SleeveFees', enc('address,address,address,address,address,bytes32,bytes32',
-  [registry, meter, alarm, vault, attester, handle('ethereumfdn'), handle('projecteleven')]));
+// Creator fees set to "holders" go here and buy the coin back to burn it.
+const buyback = create('buyback', 'SleeveBuyback', enc('address', [net.poolManager]));
+const fees = create('fees', 'SleeveFees', enc('address,address,address,address,address,bytes32,bytes32,address',
+  [registry, meter, alarm, vault, attester, handle('ethereumfdn'), handle('projecteleven'), buyback]));
 const ladder = create('ladder', 'SleeveLadder', enc('address', [net.poolManager]));
 // The launchpad is also the pool hook, so its address must carry exactly its permission bits: find a CREATE2 salt.
 const init = art.bytecode.SleeveLaunchpad + enc('address,address,address,address,address,int24,int24',
@@ -57,7 +59,8 @@ for (let i = 0n; ; i++) {
 }
 nonce++; plan.push({ name: 'launchpad', to: CREATE2, data: concat([salt, init]), address: launchpad }); out.launchpad = launchpad;
 call('meter.setRecorder', meter, 'setRecorder(address)', [fees]);
-call('fees.setLauncher', fees, 'setLauncher(address)', [launchpad]);
+call('fees.addLauncher', fees, 'addLauncher(address)', [launchpad]);
+call('buyback.setFees', buyback, 'setFees(address)', [fees]);
 call('ladder.setLaunchpad', ladder, 'setLaunchpad(address)', [launchpad]);
 Object.assign(out, { chain: net.name, poolManager: net.poolManager, deployer, attester, flagship, canary: art.canary.address, deployedAt: new Date().toISOString() });
 
@@ -74,7 +77,9 @@ for (const p of plan) {
   const hash = await wallet.sendTransaction({ to: p.to ?? null, data: p.data });
   const rc = await pub.waitForTransactionReceipt({ hash });
   if (rc.status !== 'success') throw new Error(`${p.name} failed: ${net.explorer}/tx/${hash}`);
-  if (p.address && !(await pub.getBytecode({ address: p.address }))) throw new Error(`${p.name}: nothing deployed at ${p.address}`);
+  // Public RPCs can lag a block behind the receipt, so give the code a few seconds to show up.
+  let code; for (let i = 0; p.address && i < 10 && !(code = await pub.getBytecode({ address: p.address })); i++) await new Promise((r) => setTimeout(r, 1500));
+  if (p.address && !code) throw new Error(`${p.name}: nothing deployed at ${p.address}`);
   console.log(`  ✓ ${p.name.padEnd(18)} ${net.explorer}/tx/${hash}`);
 }
 fs.mkdirSync(new URL('./deployments/', import.meta.url), { recursive: true });
