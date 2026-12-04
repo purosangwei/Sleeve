@@ -10,7 +10,7 @@ const art = {
   startTicks: { 2: 200200, 3: 196200, 4: 193400, 5: 191200 },
   bytecode: Object.fromEntries([
     ['ActivityMeter', 'ActivityMeter.sol'], ['QAlarm', 'QAlarm.sol'], ['KeyRegistry', 'KeyRegistry.sol'],
-    ['QuantumVault', 'QuantumVault.sol'], ['SleeveFees', 'SleeveFees.sol'], ['SleeveLaunchpad', 'SleeveLaunchpad.sol'],
+    ['QuantumVault', 'QuantumVault.sol'], ['SleeveFees', 'SleeveFees.sol'], ['SleeveLaunchpad', 'SleeveLaunchpad.sol'], ['SleeveLadder', 'SleeveLadder.sol'],
   ].map(([n, f]) => [n, '0x' + bytecode(f, n)])),
 };
 fs.writeFileSync(new URL('../deploykit/artifacts.json', import.meta.url), JSON.stringify(art, null, 1));

@@ -271,6 +271,10 @@ async function pageLaunch() {
       <label class="gf c2"><span class="lbl">Dev buy</span><span class="row1"><input class="val hug" id="buy" inputmode="decimal" value="0.1"><span class="u sm">ETH</span></span><span class="hint" id="buyHint"></span></label>
       <div class="gf c2" role="group" aria-labelledby="feeL"><span class="lbl" id="feeL">Creator fee</span><span class="row1 tg" id="fee">
         <button type="button" class="val" data-v="0" aria-pressed="false">0</button><button type="button" class="val" data-v="1" aria-pressed="true">1</button><button type="button" class="val" data-v="2" aria-pressed="false">2</button><span class="u sm">%</span></span><span class="hint" id="feeHint">2.3% per trade in total</span></div>
+      <div class="gf c6" role="group" aria-labelledby="ftL" id="feeToBox"><span class="lbl" id="ftL">Creator fees go to</span>
+        <span class="row1 tg" id="feeTo"><button type="button" class="val sm" data-v="me" aria-pressed="true">Me</button><button type="button" class="val sm" data-v="wallet" aria-pressed="false">Another wallet</button><button type="button" class="val sm" data-v="x" aria-pressed="false">An X account</button></span>
+        <input class="val sm" id="feeAddr" placeholder="0x…" hidden><span class="row1" id="feeXw" hidden><span class="u sm" style="margin:0">@</span><input class="val sm" id="feeX" placeholder="handle"></span>
+        <span class="hint" id="feeToHint">Your connected wallet</span></div>
       <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">PNG, JPG or GIF, under 1 MB</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
       <label class="gf c4"><span class="lbl">About</span><textarea class="val sm" id="about" maxlength="280" rows="3" placeholder="One line people read first"></textarea></label>
       <details class="c6 more"><summary>Links</summary><div class="grid">
@@ -320,6 +324,7 @@ async function pageLaunch() {
     setOut($('#oPay'), `${eth(parseEther(String(buy || 0)) + status.fee, 4)} ETH`);
     $('#buyHint').textContent = vault ? 'Goes into your vault' : 'Goes to your wallet';
     $('#mcHint').textContent = ethUsd ? `About ${mcap(parseEther(String(v.mc)))}` : '';
+    $('#feeToBox').hidden = v.fee === 0;
     $('#feeHint').textContent = `${(1.3 + v.fee).toFixed(1)}% per trade in total`;
   }
   async function checkTicker() {
@@ -339,6 +344,12 @@ async function pageLaunch() {
   let t0; $('#tick').addEventListener('input', () => { clearTimeout(t0); t0 = setTimeout(checkTicker, 250); });
   $('#buy').addEventListener('input', (e) => { hug(e.target); render(); });
   $('#mc').addEventListener('pick', render); $('#fee').addEventListener('pick', render);
+  const feeToHints = { me: 'Your connected wallet', wallet: 'Fees build up for this wallet to claim', x: 'Held for this X account. They claim after signing in with X, which opens soon' };
+  $('#feeTo').addEventListener('pick', (e) => {
+    $('#feeAddr').hidden = e.detail !== 'wallet'; $('#feeXw').hidden = e.detail !== 'x';
+    $('#feeToHint').textContent = feeToHints[e.detail]; $('#feeToHint').className = 'hint';
+    (e.detail === 'wallet' ? $('#feeAddr') : e.detail === 'x' ? $('#feeX') : null)?.focus();
+  });
   $('#keyFile').addEventListener('change', async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try {
@@ -377,7 +388,15 @@ async function pageLaunch() {
         if (!r.ok || !j.uri) throw new Error(j.error || 'Couldn\'t save the image. Try again.');
         uri = j.uri;
       }
-      const p = { name: v.name, symbol: v.tick, creatorBps: v.fee * 100, creator: v.fee ? me : ZERO, handle: Z32,
+      // who the creator fee goes to: this wallet, another wallet, or an X account (stored as a hash of the handle)
+      let creator = ZERO, handle = Z32;
+      if (v.fee) {
+        const to = picked($('#feeTo'));
+        if (to === 'me') creator = me;
+        else if (to === 'wallet') { const a = $('#feeAddr').value.trim(); if (!isAddress(a)) throw new Error('Check the wallet address for creator fees.'); creator = getAddress(a); }
+        else { const h = $('#feeX').value.trim().replace(/^@/, '').toLowerCase(); if (!/^[a-z0-9_]{1,15}$/.test(h)) throw new Error('Check the X handle for creator fees.'); handle = keccak256(new TextEncoder().encode(h)); }
+      }
+      const p = { name: v.name, symbol: v.tick, creatorBps: v.fee * 100, creator, handle,
         vaultPubSeed: vault?.pubSeed || Z32, vaultRoot: vault?.root || Z32, startTick: START_TICKS[v.mc], maxLaunchFee: fee, uri };
       note('Confirm in your wallet…');
       const { request } = await pub.simulateContract({ address: NET.launchpad, abi: LP, functionName: 'launch', args: [p], value: buy + fee, account: me });

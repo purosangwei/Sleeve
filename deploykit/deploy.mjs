@@ -1,5 +1,6 @@
 // Deploys Sleeve in order and wires it up. `node deploy.mjs --dry` plans everything without sending.
-// Needs in .env: DEPLOYER_KEY, TREASURY_BACKUP (path to the Sleeve vault's backup file), ATTESTER (address).
+// Needs in .env: DEPLOYER_KEY, TREASURY_BACKUP (path to the Sleeve vault's backup file), ATTESTER (address),
+// FLAGSHIP (the wallet allowed to make the one-time flagship launch; optional, none if left out).
 // Optional: CHAIN (sepolia), RPC_URL.
 import fs from 'node:fs';
 import { encodeAbiParameters, parseAbiParameters, getContractAddress, keccak256, concat, toHex, pad, parseAbi,
@@ -17,6 +18,8 @@ if (!env.TREASURY_BACKUP) throw new Error('Set TREASURY_BACKUP to the backup fil
 const treasury = backupKey(env.TREASURY_BACKUP);
 const attester = env.ATTESTER;
 if (!isAddress(attester || '')) throw new Error(`ATTESTER is not an address: ${attester}`);
+const flagship = env.FLAGSHIP || '0x0000000000000000000000000000000000000000';
+if (!isAddress(flagship)) throw new Error(`FLAGSHIP is not an address: ${flagship}`);
 const handle = (h) => keccak256(toHex(h));
 const enc = (types, vals) => encodeAbiParameters(parseAbiParameters(types), vals).slice(2);
 
@@ -41,8 +44,10 @@ const alarm = create('alarm', 'QAlarm', enc('uint256,uint256,address,address', [
 const registry = create('registry', 'KeyRegistry', enc('address', [alarm]));
 const fees = create('fees', 'SleeveFees', enc('address,address,address,address,address,bytes32,bytes32',
   [registry, meter, alarm, vault, attester, handle('ethereumfdn'), handle('projecteleven')]));
+const ladder = create('ladder', 'SleeveLadder', enc('address', [net.poolManager]));
 // The launchpad is also the pool hook, so its address must carry exactly its permission bits: find a CREATE2 salt.
-const init = art.bytecode.SleeveLaunchpad + enc('address,address,address,int24,int24', [net.poolManager, fees, registry, art.startTicks[2], art.startTicks[5]]);
+const init = art.bytecode.SleeveLaunchpad + enc('address,address,address,address,address,int24,int24',
+  [net.poolManager, fees, ladder, registry, flagship, art.startTicks[2], art.startTicks[5]]);
 const initHash = keccak256(init);
 let salt, launchpad;
 for (let i = 0n; ; i++) {
@@ -53,10 +58,12 @@ for (let i = 0n; ; i++) {
 nonce++; plan.push({ name: 'launchpad', to: CREATE2, data: concat([salt, init]), address: launchpad }); out.launchpad = launchpad;
 call('meter.setRecorder', meter, 'setRecorder(address)', [fees]);
 call('fees.setLauncher', fees, 'setLauncher(address)', [launchpad]);
-Object.assign(out, { chain: net.name, poolManager: net.poolManager, deployer, attester, canary: art.canary.address, deployedAt: new Date().toISOString() });
+call('ladder.setLaunchpad', ladder, 'setLaunchpad(address)', [launchpad]);
+Object.assign(out, { chain: net.name, poolManager: net.poolManager, deployer, attester, flagship, canary: art.canary.address, deployedAt: new Date().toISOString() });
 
 console.log(`${DRY ? 'Plan' : 'Deploying Sleeve'} on ${net.name} from ${deployer}`);
 for (const p of plan) console.log(`  ${p.name.padEnd(18)} ${p.address || '→ ' + p.to}`);
+console.log(`  flagship wallet    ${flagship}`);
 console.log(`  alarm canary       ${art.canary.address} (nobody holds its key)`);
 if (DRY) process.exit(0);
 console.log(`  balance            ${formatEther(await pub.getBalance({ address: deployer }))} ETH\n`);

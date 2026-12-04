@@ -52,7 +52,8 @@ async function world() {
 
   // Mine a CREATE2 salt that puts the hook on an address with exactly its permission bits.
   const d2 = await c.deploy('test/V4Mocks.sol', 'Create2Deployer');
-  const init = bytecode('SleeveLaunchpad.sol', 'SleeveLaunchpad') + [pm.toString(), fees.toString(), reg.toString(), START_TICK, TOP_TICK].map(word).join('');
+  const ladder = await c.deploy('SleeveLadder.sol', 'SleeveLadder', [pm.toString()]);
+  const init = bytecode('SleeveLaunchpad.sol', 'SleeveLaunchpad') + [pm.toString(), fees.toString(), ladder.toString(), reg.toString(), ME, START_TICK, TOP_TICK].map(word).join('');
   const initHash = keccak_256(hexToBytes('0x' + init));
   const pre = hexToBytes('0xff' + d2.toString().slice(2));
   let salt = 0n, addr;
@@ -65,6 +66,7 @@ async function world() {
   assert.ok(dr.ok, 'launchpad deploy');
   const pad = at(addr);
   assert.ok((await c.send(fees, call('setLauncher(address)', addr))).ok);
+  assert.ok((await c.send(ladder, call('setLaunchpad(address)', addr))).ok);
   const router = await c.deploy('test/V4Mocks.sol', 'TestRouter', [pm.toString()]);
 
   const launch = async (opts = {}, value = 0n, from = ME) => {
@@ -80,7 +82,7 @@ async function world() {
   };
   const bal = async (tok, a) => big(await c.send(at(tok), call('balanceOf(address)', a)));
   const pending = async (coin) => big(await c.send(pad, call('pending(address)', coin)));
-  return { c, pm, fees, reg, pad, addr, router, alarm, meter, launch, swap, bal, pending };
+  return { c, pm, fees, reg, pad, addr, router, alarm, meter, launch, swap, bal, pending, ladder };
 }
 
 const trip = async (w) => {
@@ -356,4 +358,88 @@ test('metadata: ipfs links are stored on the coin; anything else is refused', as
   assert.ok((await w.launch({})).ok); // no link is fine
   for (const bad of ['https://evil.example/x.json', 'ipfs://has space', 'ipfs://"><script>', 'ipfs://' + 'a'.repeat(130), 'ipfs://'])
     assert.equal((await w.launch({ uri: bad })).ok, false, bad);
+});
+
+// ---------------- flagship launch: airdrops at launch + a sell ladder that never buys back ----------------
+import { encodeFunctionData, parseAbi } from 'viem';
+const FLAG_ABI = parseAbi(['function launchFlagship((string name,string symbol,uint16 creatorBps,address creator,bytes32 handle,bytes32 vaultPubSeed,bytes32 vaultRoot,int24 startTick,uint256 maxLaunchFee,string uri) p,(address[] to,uint256[] amounts,uint256 ladderCoins,int24 ladderLower,int24 ladderUpper,uint256 ladderSteps,address ladderTo) plan) payable returns (address,address)']);
+const Z32 = '0x' + '0'.repeat(64), VIT = '0x00000000000000000000000000000000000000f1';
+const PCT = (p) => SUPPLY * BigInt(Math.round(p * 1e6)) / 100_000_000n;
+function encFlag({ symbol = 'SLEEVE', to = [VIT, BOB, EVE], amounts = [PCT(2), PCT(1.929384), PCT(1.5)], ladderCoins = PCT(20), lower = 149200, upper = 177400, steps = 20, ladderTo = ATT, start = 196200 } = {}) {
+  return encodeFunctionData({ abi: FLAG_ABI, functionName: 'launchFlagship', args: [
+    { name: 'Sleeve', symbol, creatorBps: 200, creator: ME, handle: Z32, vaultPubSeed: Z32, vaultRoot: Z32, startTick: start, maxLaunchFee: 0n, uri: '' },
+    { to, amounts, ladderCoins, ladderLower: lower, ladderUpper: upper, ladderSteps: BigInt(steps), ladderTo }] });
+}
+async function flagship(w, opts, from = ME) {
+  const r = await w.c.send(w.pad, encFlag(opts), 0n, at(from));
+  if (!r.ok) return { ok: false };
+  const coin = '0x' + r.ret.slice(24, 64);
+  return { ok: true, coin, gas: r.gas, key: { c0: 0, c1: coin, hook: w.addr } };
+}
+const owed = async (w, who) => big(await w.c.send(w.ladder, call('owed(address)', who)));
+const soldOut = async (w, coin) => big(await w.c.send(w.ladder, call('next(address)', coin)));
+
+test('flagship: only the flagship wallet, only once; standard launches stay airdrop-free', async () => {
+  const w = await world();
+  assert.equal((await flagship(w, {}, BOB)).ok, false, 'not the flagship wallet');
+  const F = await flagship(w, {});
+  assert.ok(F.ok);
+  assert.equal((await flagship(w, { symbol: 'AGAIN' })).ok, false, 'used up');
+  assert.ok((await w.launch({})).ok, 'standard launch still works');
+  console.log(`    flagship launch gas: ${F.gas}`);
+});
+
+test('flagship: airdrops land exactly, the rest is pool + ladder, nothing minted', async () => {
+  const w = await world();
+  const F = await flagship(w, {});
+  assert.equal(await w.bal(F.coin, VIT), PCT(2));
+  assert.equal(await w.bal(F.coin, BOB), PCT(1.929384));
+  assert.equal(await w.bal(F.coin, EVE), PCT(1.5));
+  const inPm = await w.bal(F.coin, w.pm.toString()), dead = await w.bal(F.coin, DEAD);
+  assert.equal(inPm + dead + PCT(2) + PCT(1.929384) + PCT(1.5), SUPPLY);
+  assert.ok(dead < SUPPLY / 10n ** 9n, 'rounding dust only');
+  assert.equal(big(await w.c.send(at(F.coin), call('totalSupply()'))), SUPPLY);
+  assert.equal(await soldOut(w, F.coin), 0n);
+});
+
+test('flagship: caps and bad plans are refused', async () => {
+  for (const bad of [
+    { amounts: [PCT(30), PCT(10), PCT(1)] }, // 41% airdropped
+    { ladderCoins: PCT(26) }, // ladder over 25%
+    { upper: 196400 }, // ladder starts below the starting price
+    { steps: 41 },
+    { lower: 177400, upper: 177400 },
+  ]) {
+    const w = await world();
+    assert.equal((await flagship(w, bad)).ok, false, JSON.stringify(bad, (k, v) => typeof v === 'bigint' ? String(v) : v));
+  }
+});
+
+test('flagship: buying through the range sells out steps into ETH for the payee, and a dump never buys back', async () => {
+  const w = await world();
+  const F = await flagship(w, {});
+  // small buys below the range: nothing sold
+  assert.ok((await w.swap(F.key, true, -(E / 2n), E / 2n)).ok);
+  assert.equal(await soldOut(w, F.coin), 0n);
+  // a big buy runs through the first steps
+  const b = await w.swap(F.key, true, -(8n * E), 8n * E);
+  assert.ok(b.ok);
+  const n1 = await soldOut(w, F.coin), o1 = await owed(w, ATT);
+  assert.ok(n1 > 0n && o1 > 0n, `steps sold ${n1}, owed ${o1}`);
+  console.log(`    8 ETH buy sold ${n1} of 20 steps for ${Number(o1) / 1e18} ETH, gas ${b.gas}`);
+  // dump everything back: sold steps stay sold, the payee's ETH is untouched
+  await w.c.send(at(F.coin), call('approve(address,uint256)', w.router.toString(), SUPPLY));
+  const s = await w.swap(F.key, false, -(b.a1));
+  assert.ok(s.ok);
+  assert.equal(await soldOut(w, F.coin), n1);
+  assert.equal(await owed(w, ATT), o1);
+  // buy back up again: the same steps can't sell twice
+  assert.ok((await w.swap(F.key, true, -(8n * E), 8n * E)).ok);
+  assert.ok(await soldOut(w, F.coin) >= n1);
+  // anyone can trigger the payout; it goes only to the payee
+  const due = await owed(w, ATT), before = await w.c.balance(at(ATT));
+  const r = await w.c.send(w.ladder, call('withdraw(address)', ATT), 0n, at(EVE));
+  assert.ok(r.ok);
+  assert.equal(await owed(w, ATT), 0n);
+  assert.equal(await w.c.balance(at(ATT)) - before, due);
 });

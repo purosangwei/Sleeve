@@ -12,8 +12,14 @@ import {BeforeSwapDelta, toBeforeSwapDelta} from "./v4/types/BeforeSwapDelta.sol
 import {ModifyLiquidityParams, SwapParams} from "./v4/types/PoolOperation.sol";
 import {TickMath} from "./v4/libraries/TickMath.sol";
 import {FullMath} from "./v4/libraries/FullMath.sol";
+import {StateLibrary} from "./v4/libraries/StateLibrary.sol";
 import {QToken} from "./QToken.sol";
 import {QuantumVault} from "./QuantumVault.sol";
+
+interface ISleeveLadder {
+    function place(PoolKey calldata key, int24 lower, int24 upper, uint256 n, address to) external;
+    function poke(PoolKey calldata key) external;
+}
 
 interface ISleeveFees {
     function registerCoin(address coin, uint16 creatorBps, address creator, bytes32 handle) external;
@@ -30,6 +36,7 @@ interface ISleeveFees {
 ///         The launch liquidity has no withdraw function: it stays in the pool for good, so the
 ///         market can never be pulled. No owner, no settings to change.
 contract SleeveLaunchpad is IHooks, IUnlockCallback {
+    using StateLibrary for IPoolManager;
     uint256 public constant SUPPLY = 1_000_000_000 ether;
     uint24 public constant LP_FEE = 0; // the hook takes the fee; liquidity earns nothing
     int24 public constant TICK_SPACING = 200;
@@ -40,6 +47,7 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
 
     IPoolManager public immutable poolManager;
     ISleeveFees public immutable fees;
+    ISleeveLadder public immutable ladder;
     address public immutable registry;
     // Starting price, as a tick. Creators pick a starting market cap between the default (about 2 ETH) and the
     // highest allowed (about 5 ETH). A lower tick means fewer coins per ETH, so a higher starting market cap.
@@ -67,6 +75,26 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
     mapping(bytes32 => address[]) internal _byTicker; // live coins only; dead ones are pruned at the next launch
     mapping(address => uint32) public lastTradeDay;
 
+    // The flagship launch, used once: coins sent to wallets at launch, and a sell ladder that turns part of the
+    // supply into ETH as the price climbs, without ever buying back. Standard launches can't do either (no airdrops
+    // on Sleeve). Only the flagship wallet set at deploy can use it, only once; after that nobody can.
+    uint256 public constant MAX_ALLOCATED = SUPPLY * 40 / 100;
+    uint256 public constant MAX_LADDER = SUPPLY * 25 / 100;
+    uint256 public constant MAX_RECIPIENTS = 50;
+    mapping(address => bool) public laddered;
+    address public immutable flagshipLauncher;
+    bool public flagshipUsed;
+
+    struct Plan {
+        address[] to; // coins sent at launch, straight from the new coin's supply (there is no mint function)
+        uint256[] amounts;
+        uint256 ladderCoins; // supply placed in the sell ladder; 0 = none
+        int24 ladderLower; // ladder from this tick (the highest market cap)...
+        int24 ladderUpper; // ...up to this one (the lowest market cap, at or above the starting price)
+        uint256 ladderSteps;
+        address ladderTo; // who the ladder's ETH is set aside for
+    }
+
     struct Launch {
         string name;
         string symbol;
@@ -84,6 +112,7 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
     event Metadata(address indexed coin, string uri);
     event Fee(address indexed coin, uint256 amount);
     event Distributed(address indexed coin, uint256 amount);
+    event Planned(address indexed coin, uint256 allocated, uint256 ladderCoins, int24 ladderLower, int24 ladderUpper, uint256 ladderSteps, address ladderTo);
 
     error NotPoolManager();
     error NotAllowed();
@@ -97,13 +126,22 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
     error FeeTooHigh();
     error BadName();
     error BadUri();
+    error BadPlan();
 
     modifier onlyPM() {
         if (msg.sender != address(poolManager)) revert NotPoolManager();
         _;
     }
 
-    constructor(address poolManager_, address fees_, address registry_, int24 defaultTick_, int24 highestCapTick_) {
+    constructor(
+        address poolManager_,
+        address fees_,
+        address ladder_,
+        address registry_,
+        address flagshipLauncher_,
+        int24 defaultTick_,
+        int24 highestCapTick_
+    ) {
         if (uint160(address(this)) & ((1 << 14) - 1) != HOOK_FLAGS) revert BadSetup();
         if (
             defaultTick_ % TICK_SPACING != 0 || highestCapTick_ % TICK_SPACING != 0 || highestCapTick_ <= 0
@@ -111,6 +149,8 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
         ) revert BadSetup();
         poolManager = IPoolManager(poolManager_);
         fees = ISleeveFees(fees_);
+        ladder = ISleeveLadder(ladder_);
+        flagshipLauncher = flagshipLauncher_;
         registry = registry_;
         defaultTick = defaultTick_;
         highestCapTick = highestCapTick_;
@@ -124,6 +164,18 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
 
     /// @notice Launch a coin. msg.value is the creator's first buy (optional).
     function launch(Launch calldata p) external payable returns (address coin, address vault) {
+        Plan memory none;
+        return _launch(p, none);
+    }
+
+    /// @notice The one-time flagship launch, with a plan: wallets that receive coins at launch, and/or a sell ladder.
+    function launchFlagship(Launch calldata p, Plan calldata plan) external payable returns (address coin, address vault) {
+        if (msg.sender != flagshipLauncher || flagshipUsed) revert NotAllowed();
+        flagshipUsed = true;
+        return _launch(p, plan);
+    }
+
+    function _launch(Launch calldata p, Plan memory plan) internal returns (address coin, address vault) {
         // Ticker rules first: clean ticker, room under the cap, and the repeat fee (the rest of msg.value is the first buy).
         bytes32 tk = tickerKey(p.symbol);
         uint256 live = _pruneTicker(tk);
@@ -136,6 +188,8 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
         uint256 devBuy = msg.value - repeatFee;
 
         coin = address(new QToken(p.name, p.symbol, p.uri, SUPPLY, address(this), registry));
+        uint256 allocated = _allocate(coin, plan);
+        if (plan.ladderCoins > MAX_LADDER || allocated + plan.ladderCoins >= SUPPLY / 2) revert BadPlan();
         _byTicker[tk].push(coin);
         lastTradeDay[coin] = uint32(block.timestamp / 1 days);
         fees.registerCoin(coin, p.creatorBps, p.creator, p.handle);
@@ -161,13 +215,36 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
         int24 start = p.startTick == 0 ? defaultTick : p.startTick;
         if (start % TICK_SPACING != 0 || start < highestCapTick || start > defaultTick) revert BadStart();
         poolManager.initialize(key, TickMath.getSqrtPriceAtTick(start));
-        bytes memory out = poolManager.unlock(abi.encode(uint8(0), abi.encode(key, devBuy, to, start)));
+        uint256 poolCoins = SUPPLY - allocated - plan.ladderCoins;
+        bytes memory out = poolManager.unlock(abi.encode(uint8(0), abi.encode(key, devBuy, to, start, poolCoins)));
         uint256 tokensOut = abi.decode(out, (uint256));
+        if (plan.ladderCoins != 0) {
+            // Every step must sit above the price after the first buy, so it starts out holding coins only.
+            (, int24 now_,,) = poolManager.getSlot0(key.toId());
+            if (plan.ladderUpper > now_ || plan.ladderUpper > start) revert BadPlan();
+            QToken(coin).transfer(address(ladder), plan.ladderCoins);
+            ladder.place(key, plan.ladderLower, plan.ladderUpper, plan.ladderSteps, plan.ladderTo);
+            laddered[coin] = true;
+        }
+        if (allocated != 0 || plan.ladderCoins != 0) {
+            emit Planned(coin, allocated, plan.ladderCoins, plan.ladderLower, plan.ladderUpper, plan.ladderSteps, plan.ladderTo);
+        }
 
         uint256 dust = QToken(coin).balanceOf(address(this));
         if (dust != 0) QToken(coin).transfer(DEAD, dust);
         emit Launched(coin, msg.sender, vault, devBuy, tokensOut);
         if (bytes(p.uri).length != 0) emit Metadata(coin, p.uri);
+    }
+
+    function _allocate(address coin, Plan memory plan) internal returns (uint256 total) {
+        uint256 n = plan.to.length;
+        if (n != plan.amounts.length || n > MAX_RECIPIENTS) revert BadPlan();
+        for (uint256 i; i < n; i++) {
+            if (plan.to[i] == address(0) || plan.amounts[i] == 0) revert BadPlan();
+            total += plan.amounts[i];
+            QToken(coin).transfer(plan.to[i], plan.amounts[i]);
+        }
+        if (total > MAX_ALLOCATED) revert BadPlan();
     }
 
     /// @dev Metadata links are empty or ipfs:// (content-addressed, so they can't be swapped later), at most MAX_URI bytes,
@@ -279,13 +356,14 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
             poolManager.take(Currency.wrap(address(0)), to, out - fee);
             return abi.encode(out - fee);
         }
-        (PoolKey memory key, uint256 devBuy, address to, int24 startTick) = abi.decode(args, (PoolKey, uint256, address, int24));
+        (PoolKey memory key, uint256 devBuy, address to, int24 startTick, uint256 poolCoins) =
+            abi.decode(args, (PoolKey, uint256, address, int24, uint256));
 
-        // All of the supply as one position, from the starting price all the way down.
+        // The pool's coins (all of the supply, less any plan) as one position, from the starting price all the way down.
         int24 lower = TickMath.minUsableTick(TICK_SPACING);
         uint160 sqrtLower = TickMath.getSqrtPriceAtTick(lower);
         uint160 sqrtUpper = TickMath.getSqrtPriceAtTick(startTick);
-        uint256 liquidity = FullMath.mulDiv(SUPPLY, 1 << 96, sqrtUpper - sqrtLower);
+        uint256 liquidity = FullMath.mulDiv(poolCoins, 1 << 96, sqrtUpper - sqrtLower);
         (BalanceDelta added,) = poolManager.modifyLiquidity(
             key, ModifyLiquidityParams(lower, startTick, int256(liquidity), bytes32(0)), ""
         );
@@ -343,6 +421,7 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
         onlyPM
         returns (bytes4, int128)
     {
+        if (laddered[Currency.unwrap(key.currency1)]) ladder.poke(key); // sells out any ladder step the price is now past
         bool ethSpecified = params.zeroForOne == (params.amountSpecified < 0);
         if (ethSpecified) return (IHooks.afterSwap.selector, 0);
         int128 eth = delta.amount0();
