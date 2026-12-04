@@ -1,0 +1,430 @@
+import { createPublicClient, createWalletClient, custom, http, parseAbi, parseEther, formatEther, formatUnits,
+  encodeAbiParameters, keccak256, decodeEventLog, maxUint160, isAddress, getAddress } from 'viem';
+import { NETS, PERMIT2, START_TICKS, GATEWAY } from './config.js';
+
+// ---------- network ----------
+const want = new URLSearchParams(location.search).get('net');
+const NET_KEY = want && NETS[want]?.launchpad ? want : NETS.mainnet.launchpad ? 'mainnet' : 'sepolia';
+const NET = NETS[NET_KEY];
+const chain = { id: NET.id, name: NET.name, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [NET.rpc] } },
+  contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' } } };
+const pub = createPublicClient({ chain, transport: http(NET.rpc), batch: { multicall: true } });
+const ZERO = '0x0000000000000000000000000000000000000000', Z32 = '0x' + '0'.repeat(64);
+
+const LP = parseAbi([
+  'function coinCount() view returns (uint256)',
+  'function coins(uint256) view returns (address)',
+  'function lastTradeDay(address) view returns (uint32)',
+  'function tickerStatus(string) view returns (uint256 live, uint256 fee, bool full)',
+  'function launch((string name,string symbol,uint16 creatorBps,address creator,bytes32 handle,bytes32 vaultPubSeed,bytes32 vaultRoot,int24 startTick,uint256 maxLaunchFee,string uri)) payable returns (address coin, address vault)',
+  'event Launched(address indexed coin, address indexed by, address vault, uint256 devBuy, uint256 tokensOut)',
+]);
+const ERC20 = parseAbi(['function tokenURI() view returns (string)', 'function name() view returns (string)', 'function symbol() view returns (string)', 'function totalSupply() view returns (uint256)',
+  'function balanceOf(address) view returns (uint256)', 'function allowance(address,address) view returns (uint256)', 'function approve(address,uint256) returns (bool)']);
+const SV = parseAbi(['function getSlot0(bytes32) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)']);
+const QT = parseAbi(['function quoteExactInputSingle(((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) poolKey,bool zeroForOne,uint128 exactAmount,bytes hookData)) returns (uint256 amountOut, uint256 gasEstimate)']);
+const P2 = parseAbi(['function approve(address,address,uint160,uint48)', 'function allowance(address,address,address) view returns (uint160,uint48,uint48)']);
+const UR = parseAbi(['function execute(bytes commands, bytes[] inputs, uint256 deadline) payable']);
+const FEES = parseAbi(['function feeBps(address) view returns (uint256)']);
+
+const keyOf = (coin) => ({ currency0: ZERO, currency1: coin, fee: 0, tickSpacing: 200, hooks: NET.launchpad });
+const KEY_T = { type: 'tuple', components: [{ name: 'currency0', type: 'address' }, { name: 'currency1', type: 'address' }, { name: 'fee', type: 'uint24' }, { name: 'tickSpacing', type: 'int24' }, { name: 'hooks', type: 'address' }] };
+const poolId = (coin) => keccak256(encodeAbiParameters([KEY_T], [keyOf(coin)]));
+const mcWei = (supply, sqrtP) => (sqrtP ? supply * (1n << 192n) / (sqrtP * sqrtP) : 0n);
+
+// ---------- small helpers ----------
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
+function eth(wei, dp = 3) { const n = Number(formatEther(wei)); return n === 0 ? '0' : n < 10 ** -dp ? '<' + 10 ** -dp : n.toLocaleString('en-GB', { maximumFractionDigits: dp }); }
+function big(n) { return n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : n.toLocaleString('en-GB', { maximumFractionDigits: 2 }); }
+const coinsOf = (wei) => Number(formatUnits(wei, 18));
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function glowCells(root) {
+  root.querySelectorAll('.gf').forEach((c) => c.addEventListener('pointermove', (e) => {
+    const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px');
+  }));
+}
+function pulse(el) { const box = el.closest('.gf'); if (!box || reduced) return; box.classList.remove('pulse'); void box.offsetWidth; box.classList.add('pulse'); }
+function setOut(el, text) { if (el && el.textContent !== text) { el.textContent = text; pulse(el); } }
+function toggles(root) {
+  root.querySelectorAll('.tg').forEach((g) => g.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+    g.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b ? 'true' : 'false'));
+    g.dispatchEvent(new CustomEvent('pick', { detail: b.dataset.v }));
+  })));
+}
+const picked = (g) => g.querySelector('[aria-pressed="true"]').dataset.v;
+function errText(e) { const m = e?.shortMessage || e?.message || String(e); return /reject|denied|cancel/i.test(m) ? 'Cancelled in your wallet.' : m.split('\n')[0].slice(0, 160); }
+
+// ---------- wallet ----------
+const providers = new Map();
+window.addEventListener('eip6963:announceProvider', (e) => providers.set(e.detail.info.rdns || e.detail.info.name, e.detail));
+window.dispatchEvent(new Event('eip6963:requestProvider'));
+let wallet = null, me = null;
+async function connect() {
+  if (me) return me;
+  const list = [...providers.values()];
+  let prov = list[0]?.provider || window.ethereum;
+  if (list.length > 1) prov = await chooseWallet(list);
+  if (!prov) throw new Error('No wallet found. Install one such as Rabby or MetaMask.');
+  const [addr] = await prov.request({ method: 'eth_requestAccounts' });
+  const cid = parseInt(await prov.request({ method: 'eth_chainId' }), 16);
+  if (cid !== NET.id) {
+    try { await prov.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x' + NET.id.toString(16) }] }); }
+    catch { throw new Error(`Switch your wallet to ${NET.name}.`); }
+  }
+  wallet = createWalletClient({ chain, transport: custom(prov), account: getAddress(addr) });
+  me = getAddress(addr);
+  prov.on?.('accountsChanged', () => location.reload());
+  prov.on?.('chainChanged', () => location.reload());
+  paintWallet();
+  return me;
+}
+function chooseWallet(list) {
+  return new Promise((res) => {
+    const d = document.createElement('div'); d.className = 'menu'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Choose a wallet');
+    d.innerHTML = list.map((p, i) => `<button type="button" data-i="${i}">${p.info.icon?.startsWith('data:image/') ? `<img src="${esc(p.info.icon)}" alt="" width="20" height="20">` : ''}${esc(p.info.name)}</button>`).join('');
+    d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; d.remove(); res(list[+b.dataset.i].provider); });
+    $('#wallet').after(d); d.querySelector('button')?.focus();
+  });
+}
+function paintWallet() { const b = $('#wallet'); b.textContent = me ? short(me) : 'Connect'; b.classList.toggle('on', !!me); }
+async function send(req) {
+  await connect();
+  const hash = await wallet.writeContract({ ...req, account: me, chain });
+  const rc = await pub.waitForTransactionReceipt({ hash });
+  if (rc.status !== 'success') throw new Error('The transaction failed onchain.');
+  return rc;
+}
+
+// ---------- reading coins ----------
+const cache = new Map();
+async function coinInfo(coin) {
+  if (cache.has(coin)) return cache.get(coin);
+  const [name, symbol, supply] = await Promise.all([
+    pub.readContract({ address: coin, abi: ERC20, functionName: 'name' }),
+    pub.readContract({ address: coin, abi: ERC20, functionName: 'symbol' }),
+    pub.readContract({ address: coin, abi: ERC20, functionName: 'totalSupply' }),
+  ]);
+  const uri = await pub.readContract({ address: coin, abi: ERC20, functionName: 'tokenURI' }).catch(() => '');
+  const info = { coin, name, symbol, supply, uri, meta: null }; cache.set(coin, info);
+  if (uri) info.metaP = loadMeta(uri).then((m) => (info.meta = m)).catch(() => null);
+  return info;
+}
+// ipfs://CID → gateway URL, only for plain content ids (nothing that could break out of a URL or attribute)
+const gw = (u) => { const m = /^ipfs:\/\/([A-Za-z0-9]{20,100}(?:\/[A-Za-z0-9._-]{1,64})?)$/.exec(u || ''); return m ? GATEWAY + m[1] : ''; };
+const safeLink = (u, hosts) => { try { const x = new URL(u); if (x.protocol !== 'https:') return ''; if (hosts && !hosts.includes(x.hostname.replace(/^www\./, ''))) return ''; return x.href; } catch { return ''; } };
+async function loadMeta(uri) {
+  const url = gw(uri); if (!url) return null;
+  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 8000);
+  const j = await (await fetch(url, { signal: ctl.signal })).json();
+  return { image: gw(j.image), description: String(j.description || '').slice(0, 280), website: safeLink(j.website),
+    twitter: safeLink(j.twitter, ['x.com', 'twitter.com']), telegram: safeLink(j.telegram, ['t.me', 'telegram.me']) };
+}
+async function mcOf(info) {
+  const [sqrtP] = await pub.readContract({ address: NET.stateView, abi: SV, functionName: 'getSlot0', args: [poolId(info.coin)] });
+  return mcWei(info.supply, sqrtP);
+}
+async function latestCoins(n = 60) {
+  const count = Number(await pub.readContract({ address: NET.launchpad, abi: LP, functionName: 'coinCount' }));
+  const idx = Array.from({ length: Math.min(n, count) }, (_, i) => count - 1 - i);
+  const addrs = await Promise.all(idx.map((i) => pub.readContract({ address: NET.launchpad, abi: LP, functionName: 'coins', args: [BigInt(i)] })));
+  const today = Math.floor(Date.now() / 86400000);
+  return Promise.all(addrs.map(async (a, k) => {
+    const info = await coinInfo(a);
+    const [mc, day] = await Promise.all([mcOf(info), pub.readContract({ address: NET.launchpad, abi: LP, functionName: 'lastTradeDay', args: [a] })]);
+    return { ...info, mc, live: Number(day) >= today - 3, n: idx[k] };
+  }));
+}
+
+// ---------- pages ----------
+const view = () => $('#view');
+function avatar(sym, info) {
+  const img = info?.meta?.image;
+  return `<span class="av" aria-hidden="true" data-av="${info ? info.coin : ''}">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : esc((sym || '?').slice(0, 1).toUpperCase())}</span>`;
+}
+function fillAvatars(list) { // images arrive after the list draws; swap them in as they load
+  for (const c of list) c.metaP?.then((m) => { if (!m?.image) return; document.querySelectorAll(`[data-av="${c.coin}"]`).forEach((el) => { el.innerHTML = `<img src="${esc(m.image)}" alt="" loading="lazy">`; }); });
+}
+
+async function pageExplore() {
+  view().innerHTML = `<section class="wrap"><h1 class="ttl">Explore</h1>
+    <div id="strip" class="strip" aria-label="Trending"></div>
+    <div class="ledger" id="list" aria-live="polite"><p class="dim">Loading coins…</p></div></section>`;
+  try {
+    const coins = await latestCoins();
+    if (!coins.length) { $('#list').innerHTML = `<p class="dim">No coins yet. <a href="#/launch">Launch the first one</a>.</p>`; return; }
+    const top = [...coins].filter((c) => c.live).sort((a, b) => (b.mc > a.mc ? 1 : -1)).slice(0, 6);
+    $('#strip').innerHTML = top.map((c, i) => `<a class="card" href="#/coin/${c.coin}"><span class="rank">${i + 1}</span>${avatar(c.symbol, c)}
+      <span class="cn"><b>${esc(c.name)}</b><span>$${esc(c.symbol)}</span></span><span class="mc">${eth(c.mc, 2)} ETH</span></a>`).join('');
+    $('#list').innerHTML = coins.map((c) => `<a class="row" href="#/coin/${c.coin}">${avatar(c.symbol, c)}<span class="cn"><b>${esc(c.name)}</b><span>$${esc(c.symbol)}${c.live ? '' : ' · quiet'}</span></span>
+      <span class="num" data-l="Market cap">${eth(c.mc, 2)} ETH</span></a>`).join('');
+    fillAvatars(coins);
+  } catch (e) { $('#list').innerHTML = `<p class="bad">Couldn't load coins: ${esc(errText(e))}</p>`; }
+}
+
+async function pageLaunch() {
+  view().innerHTML = `<section class="wrap two"><div class="col">
+    <h1 class="ttl">Launch a coin</h1>
+    <p class="lede">One transaction. The liquidity is locked for good and the coin ships with the Q-day switch.</p>
+    <form class="grid" id="f" autocomplete="off" novalidate>
+      <label class="gf c3"><span class="lbl">Name</span><input class="val" id="name" maxlength="32" placeholder="Canary" required></label>
+      <label class="gf c3"><span class="lbl">Ticker</span><span class="row1"><span class="u">$</span><input class="val" id="tick" maxlength="10" placeholder="CANARY" required></span><span class="hint" id="tickHint">Letters and numbers</span></label>
+      <div class="gf c2" role="group" aria-labelledby="mcL"><span class="lbl" id="mcL">Starting market cap</span><span class="row1 tg" id="mc">
+        <button type="button" class="val" data-v="2" aria-pressed="true">2</button><button type="button" class="val" data-v="3" aria-pressed="false">3</button><button type="button" class="val" data-v="4" aria-pressed="false">4</button><button type="button" class="val" data-v="5" aria-pressed="false">5</button><span class="u sm">ETH</span></span></div>
+      <label class="gf c2"><span class="lbl">Dev buy</span><span class="row1"><input class="val hug" id="buy" inputmode="decimal" value="0.1"><span class="u sm">ETH</span></span><span class="hint" id="buyHint"></span></label>
+      <div class="gf c2" role="group" aria-labelledby="feeL"><span class="lbl" id="feeL">Creator fee</span><span class="row1 tg" id="fee">
+        <button type="button" class="val" data-v="0" aria-pressed="false">0%</button><button type="button" class="val" data-v="1" aria-pressed="true">1%</button><button type="button" class="val" data-v="2" aria-pressed="false">2%</button></span><span class="hint">Plus 1.3% to Sleeve and the alarm</span></div>
+      <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">PNG, JPG or GIF, under 1 MB</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+      <label class="gf c4"><span class="lbl">About</span><textarea class="val sm" id="about" maxlength="280" rows="3" placeholder="One line people read first"></textarea></label>
+      <details class="c6 more"><summary>Links</summary><div class="grid">
+        <label class="gf c2"><span class="lbl">X</span><input class="val sm" id="lx" placeholder="x.com/yourcoin"></label>
+        <label class="gf c2"><span class="lbl">Telegram</span><input class="val sm" id="ltg" placeholder="t.me/yourcoin"></label>
+        <label class="gf c2"><span class="lbl">Website</span><input class="val sm" id="lweb" placeholder="yourcoin.xyz"></label></div></details>
+      <label class="gf c6 file"><span class="lbl">Vault key</span><span class="val sm" id="keyState">None, dev buy goes to your wallet</span><span class="hint">Optional. Load a backup from the <a href="./key.html" target="_blank" rel="noopener">key page</a> to lock the dev buy in a quantum-safe vault.</span><input type="file" id="keyFile" accept=".json,application/json"></label>
+    </form>
+    <div class="outs" aria-live="polite">
+      <div class="gf out"><span class="lbl">You get about</span><span class="v" id="oGet">0</span></div>
+      <div class="gf out"><span class="lbl">Of supply</span><span class="v" id="oPct">0%</span></div>
+      <div class="gf out"><span class="lbl">You pay</span><span class="v" id="oPay">0 ETH</span></div>
+    </div>
+    <div id="pvp" hidden role="alertdialog" aria-labelledby="pvpT" class="pvp"><div id="pvpT" class="warm">PvP fee</div><p id="pvpText"></p><p class="dim">We don't encourage PvPs.</p>
+      <div class="acts"><button type="button" class="btn warmb" id="pvpGo">Proceed</button><button type="button" class="lnk" id="pvpBack">Change ticker</button></div></div>
+    <div class="acts"><button type="button" class="btn" id="go">Launch</button><span role="status" id="note" class="dim"></span></div>
+    ${NET.test ? '' : `<p class="dim small">Launching a hot ticker? Send it privately with <a href="https://protect.flashbots.net/" target="_blank" rel="noopener">Flashbots Protect</a> so nobody sees it before it's live.</p>`}
+  </div>
+  <aside class="col side"><details><summary>What happens when you launch</summary>
+    <p>Your wallet signs one transaction and the coin goes live on Uniswap, paired with ETH.</p>
+    <p>All the supply goes into the pool and stays there for good. Nobody can pull it, including you.</p>
+    <p>Each ticker can have three live coins at once. A second costs 0.05 ETH and a third 0.1 ETH, paid to Sleeve. Coins that stop trading free their spot after three days.</p>
+    <p>Holders can register a backup key, so their coins stay safe if quantum computers ever break wallet keys.</p></details></aside></section>`;
+  const root = view(); glowCells(root); toggles(root);
+  let image = null;
+  $('#imgFile').addEventListener('change', (e) => {
+    const f = e.target.files[0]; image = null; const ph = $('#picHint');
+    if (!f) return;
+    if (f.size > 1024 * 1024) { ph.textContent = 'Keep it under 1 MB'; ph.className = 'hint bad'; return; }
+    image = f; ph.textContent = f.name.slice(0, 28); ph.className = 'hint';
+    const url = URL.createObjectURL(f); $('#pic').innerHTML = ''; const im = new Image(); im.src = url; im.alt = ''; $('#pic').append(im);
+  });
+  let vault = null, status = { live: 0n, fee: 0n, full: false }, seq = 0;
+  const vals = () => ({ name: $('#name').value.trim(), tick: $('#tick').value.trim(), mc: Number(picked($('#mc'))), fee: Number(picked($('#fee'))), buy: $('#buy').value.trim() });
+  const hug = (el) => { el.style.width = `calc(${Math.max(1, el.value.length)}ch + 3px)`; };
+  hug($('#buy'));
+  function render() {
+    const v = vals(); let buy = 0; try { buy = Number(v.buy) || 0; } catch {}
+    const net = buy * (1 - (1.3 + v.fee) / 100), pct = net > 0 ? net / (v.mc + net) : 0;
+    setOut($('#oGet'), big(pct * 1e9));
+    setOut($('#oPct'), (pct * 100).toFixed(pct && pct < 0.01 ? 2 : 1) + '%');
+    setOut($('#oPay'), `${eth(parseEther(String(buy || 0)) + status.fee, 4)} ETH`);
+    $('#buyHint').textContent = vault ? 'Goes into your vault' : 'Goes to your wallet';
+  }
+  async function checkTicker() {
+    const t = $('#tick').value.trim(), h = $('#tickHint'), my = ++seq;
+    status = { live: 0n, fee: 0n, full: false };
+    if (!t) { h.textContent = 'Letters and numbers'; h.className = 'hint'; return render(); }
+    if (!/^[A-Za-z0-9]{1,10}$/.test(t)) { h.textContent = 'Letters and numbers only'; h.className = 'hint bad'; return render(); }
+    try {
+      const [live, fee, full] = await pub.readContract({ address: NET.launchpad, abi: LP, functionName: 'tickerStatus', args: [t] });
+      if (my !== seq) return;
+      status = { live, fee, full };
+      h.textContent = full ? `3 live $${t.toUpperCase()} coins. Pick another ticker.` : live ? `${live} live · ${formatEther(fee)} ETH PvP fee` : 'Free';
+      h.className = 'hint' + (full ? ' bad' : live ? ' warm' : ' good');
+    } catch { if (my === seq) { h.textContent = 'Couldn\'t check the ticker'; h.className = 'hint bad'; } }
+    render();
+  }
+  let t0; $('#tick').addEventListener('input', () => { clearTimeout(t0); t0 = setTimeout(checkTicker, 250); });
+  $('#buy').addEventListener('input', (e) => { hug(e.target); render(); });
+  $('#mc').addEventListener('pick', render); $('#fee').addEventListener('pick', render);
+  $('#keyFile').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const b = JSON.parse(await f.text());
+      if (b.sleeve !== 'backup-key-v1' || !/^0x[0-9a-f]{64}$/i.test(b.pubSeed) || !/^0x[0-9a-f]{64}$/i.test(b.root)) throw 0;
+      vault = { pubSeed: b.pubSeed, root: b.root }; $('#keyState').textContent = 'Loaded · ' + b.root.slice(0, 10);
+    } catch { vault = null; $('#keyState').textContent = 'That isn\'t a Sleeve backup file'; }
+    render();
+  });
+  render();
+
+  const note = (t, cls = 'dim') => { const n = $('#note'); n.textContent = t; n.className = cls; };
+  async function doLaunch() {
+    const v = vals();
+    if (!v.name) return note('Give it a name.', 'bad');
+    if (!/^[A-Za-z0-9]{1,10}$/.test(v.tick)) return note('Tickers are 1 to 10 letters or numbers.', 'bad');
+    let buy; try { buy = parseEther(v.buy || '0'); } catch { return note('Check the dev buy amount.', 'bad'); }
+    const go = $('#go'); go.disabled = true;
+    try {
+      await connect();
+      const [live, fee, full] = await pub.readContract({ address: NET.launchpad, abi: LP, functionName: 'tickerStatus', args: [v.tick] });
+      if (full) throw new Error(`There are already 3 live $${v.tick.toUpperCase()} coins.`);
+      if (fee > 0n && !(await pvpAsk(live, fee))) { go.disabled = false; return note(''); }
+      let uri = '';
+      const about = $('#about').value.trim(), lx = $('#lx').value.trim(), ltg = $('#ltg').value.trim(), lweb = $('#lweb').value.trim();
+      if (image || about || lx || ltg || lweb) {
+        note('Saving the image and links…');
+        const fd = new FormData();
+        fd.append('name', v.name); fd.append('symbol', v.tick); fd.append('description', about);
+        fd.append('twitter', lx); fd.append('telegram', ltg); fd.append('website', lweb);
+        if (image) fd.append('image', image);
+        const r = await fetch('/api/pin', { method: 'POST', body: fd });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.uri) throw new Error(j.error || 'Couldn\'t save the image. Try again.');
+        uri = j.uri;
+      }
+      const p = { name: v.name, symbol: v.tick, creatorBps: v.fee * 100, creator: v.fee ? me : ZERO, handle: Z32,
+        vaultPubSeed: vault?.pubSeed || Z32, vaultRoot: vault?.root || Z32, startTick: START_TICKS[v.mc], maxLaunchFee: fee, uri };
+      note('Confirm in your wallet…');
+      const { request } = await pub.simulateContract({ address: NET.launchpad, abi: LP, functionName: 'launch', args: [p], value: buy + fee, account: me });
+      const hash = await wallet.writeContract({ ...request, account: me, chain });
+      note('Launching…');
+      const rc = await pub.waitForTransactionReceipt({ hash });
+      if (rc.status !== 'success') throw new Error('The launch failed onchain.');
+      const ev = rc.logs.map((l) => { try { return decodeEventLog({ abi: LP, ...l }); } catch { return null; } }).find((e) => e?.eventName === 'Launched');
+      location.hash = '#/coin/' + ev.args.coin;
+    } catch (e) { note(errText(e), 'bad'); }
+    go.disabled = false;
+  }
+  function pvpAsk(live, fee) {
+    return new Promise((res) => {
+      const box = $('#pvp'), t = vals().tick.toUpperCase();
+      $('#pvpText').textContent = `There ${live === 1n ? 'is already 1 live' : `are already ${live} live`} $${t} coin${live === 1n ? '' : 's'}. Launching another adds a ${formatEther(fee)} ETH launch fee. Proceed?`;
+      $('#pvpGo').textContent = `Proceed for ${formatEther(fee)} ETH`;
+      box.hidden = false; $('#pvpGo').focus();
+      const done = (ok) => { box.hidden = true; $('#pvpGo').onclick = $('#pvpBack').onclick = null; if (!ok) $('#tick').focus(); res(ok); };
+      $('#pvpGo').onclick = () => done(true); $('#pvpBack').onclick = () => done(false);
+    });
+  }
+  $('#go').addEventListener('click', doLaunch);
+}
+
+async function pageCoin(addr) {
+  if (!isAddress(addr)) { view().innerHTML = `<section class="wrap"><p class="bad">That isn't a coin address.</p></section>`; return; }
+  const coin = getAddress(addr);
+  view().innerHTML = `<section class="wrap"><p class="dim">Loading…</p></section>`;
+  let info; // a coin launched seconds ago may not have reached every RPC node yet, so try a few times
+  for (let i = 0; i < 6 && !info; i++) { try { info = await coinInfo(coin); } catch { await new Promise((r) => setTimeout(r, 1500)); } }
+  try { if (!info) throw 0; } catch { view().innerHTML = `<section class="wrap"><p class="bad">Couldn't find that coin on ${NET.name}.</p></section>`; return; }
+  const fees = await pub.readContract({ address: NET.launchpad, abi: parseAbi(['function fees() view returns (address)']), functionName: 'fees' }).catch(() => null);
+  const feeBps = fees ? await pub.readContract({ address: fees, abi: FEES, functionName: 'feeBps', args: [coin] }).catch(() => null) : null;
+  const dex = NET.test ? '' : `<a href="https://dexscreener.com/ethereum/${coin}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener">GMGN</a>`;
+  view().innerHTML = `<section class="wrap two"><div class="col">
+    <div class="head">${avatar(info.symbol, info)}<div><h1 class="ttl sm">${esc(info.name)}</h1><div class="tick">$${esc(info.symbol)}</div></div></div>
+    <p class="about" id="about"></p>
+    <div class="outs three" aria-live="polite">
+      <div class="gf out"><span class="lbl">Market cap</span><span class="v" id="cMc">…</span></div>
+      <div class="gf out"><span class="lbl">Fee</span><span class="v">${feeBps != null ? (Number(feeBps) / 100).toFixed(1) + '%' : '…'}</span></div>
+      <div class="gf out"><span class="lbl">You hold</span><span class="v" id="cBal">–</span></div>
+    </div>
+    ${NET.test ? '' : `<iframe class="chart" title="Chart" src="https://dexscreener.com/ethereum/${coin}?embed=1&theme=dark&info=0&trades=0" loading="lazy"></iframe>`}
+    <div class="links"><button type="button" class="lnk" id="copy">${short(coin)}</button><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>${dex}</div>
+  </div>
+  <aside class="col side trade">
+    <div class="grid">
+      <div class="gf c6" role="group" aria-label="Side"><span class="row1 tg" id="side"><button type="button" class="val" data-v="buy" aria-pressed="true">Buy</button><button type="button" class="val" data-v="sell" aria-pressed="false">Sell</button></span></div>
+      <label class="gf c6"><span class="lbl" id="amtL">You pay</span><span class="row1"><input class="val hug" id="amt" inputmode="decimal" value="0.05"><span class="u sm" id="amtU">ETH</span></span><span class="hint" id="amtH"></span></label>
+      <div class="gf c6 out"><span class="lbl">You get about</span><span class="v" id="get">–</span><span class="hint">5% slippage allowed</span></div>
+    </div>
+    <div class="acts"><button type="button" class="btn" id="trade">Buy</button><span role="status" id="tnote" class="dim"></span></div>
+  </aside></section>`;
+  const root = view(); glowCells(root); toggles(root);
+  info.metaP?.then((m) => {
+    if (!m || !$('#about') || !$('.links')) return;
+    $('#about').textContent = m.description;
+    if (m.image) $(`[data-av="${coin}"]`).innerHTML = `<img src="${esc(m.image)}" alt="">`;
+    const L = [['X', m.twitter], ['Telegram', m.telegram], ['Website', m.website]].filter((x) => x[1]);
+    $('.links').insertAdjacentHTML('beforeend', L.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener nofollow">${t}</a>`).join(''));
+  });
+  const amt = $('#amt'), hug = () => { amt.style.width = `calc(${Math.max(1, amt.value.length)}ch + 3px)`; }; hug();
+  let bal = 0n, quoteOut = 0n, qseq = 0;
+  const side = () => picked($('#side'));
+  async function refresh() {
+    if (!$('#cMc')) return;
+    try { setOut($('#cMc'), `${eth(await mcOf(info), 2)} ETH`); } catch {}
+    if (me) { bal = await pub.readContract({ address: coin, abi: ERC20, functionName: 'balanceOf', args: [me] }); if ($('#cBal')) setOut($('#cBal'), big(coinsOf(bal))); }
+  }
+  function amountIn() {
+    const s = amt.value.trim();
+    if (side() === 'sell' && s.endsWith('%')) return bal * BigInt(Math.round(Math.min(100, parseFloat(s) || 0) * 100)) / 10000n;
+    try { return parseEther(s || '0'); } catch { return 0n; }
+  }
+  async function quote() {
+    const my = ++qseq, a = amountIn(), buy = side() === 'buy';
+    if (!a) { quoteOut = 0n; return setOut($('#get'), '–'); }
+    try {
+      const { result } = await pub.simulateContract({ address: NET.quoter, abi: QT, functionName: 'quoteExactInputSingle',
+        args: [{ poolKey: keyOf(coin), zeroForOne: buy, exactAmount: a, hookData: '0x' }], account: me || ZERO });
+      if (my !== qseq) return;
+      quoteOut = result[0]; setOut($('#get'), buy ? `${big(coinsOf(quoteOut))} $${info.symbol}` : `${eth(quoteOut, 5)} ETH`);
+    } catch { if (my === qseq) { quoteOut = 0n; setOut($('#get'), 'Too big for the pool'); } }
+  }
+  function paintSide() {
+    const buy = side() === 'buy';
+    $('#amtL').textContent = buy ? 'You pay' : 'You sell'; $('#amtU').textContent = buy ? 'ETH' : '$' + info.symbol;
+    $('#trade').textContent = buy ? 'Buy' : 'Sell';
+    $('#amtH').innerHTML = buy ? '' : '<button type="button" class="lnk" data-p="50%">Half</button> <button type="button" class="lnk" data-p="100%">All</button>';
+    amt.value = buy ? '0.05' : '50%'; hug(); quote();
+  }
+  $('#amtH').addEventListener('click', (e) => { const p = e.target.dataset.p; if (p) { amt.value = p; hug(); quote(); } });
+  $('#side').addEventListener('pick', paintSide);
+  let qt; amt.addEventListener('input', () => { hug(); clearTimeout(qt); qt = setTimeout(quote, 200); });
+  $('#copy').addEventListener('click', () => { navigator.clipboard?.writeText(coin); $('#copy').textContent = 'Copied'; setTimeout(() => ($('#copy').textContent = short(coin)), 1200); });
+  const tn = (t, cls = 'dim') => { const n = $('#tnote'); n.textContent = t; n.className = cls; };
+  $('#trade').addEventListener('click', async () => {
+    const b = $('#trade'); b.disabled = true; tn('');
+    try {
+      await connect(); await refresh();
+      const buy = side() === 'buy', a = amountIn();
+      if (!a) throw new Error('Enter an amount.');
+      await quote(); if (!quoteOut) throw new Error('No quote for that amount.');
+      if (!buy && a > bal) throw new Error('You don\'t hold that many.');
+      if (!buy) {
+        if ((await pub.readContract({ address: coin, abi: ERC20, functionName: 'allowance', args: [me, PERMIT2] })) < a) { tn('Approve the coin in your wallet…'); await send({ address: coin, abi: ERC20, functionName: 'approve', args: [PERMIT2, 2n ** 256n - 1n] }); }
+        const [al, exp] = await pub.readContract({ address: PERMIT2, abi: P2, functionName: 'allowance', args: [me, coin, NET.router] });
+        if (al < a || exp < Date.now() / 1000 + 600) { tn('Approve the router in your wallet…'); await send({ address: PERMIT2, abi: P2, functionName: 'approve', args: [coin, NET.router, maxUint160, Math.floor(Date.now() / 1000) + 30 * 86400] }); }
+      }
+      const min = quoteOut * 95n / 100n;
+      const swap = encodeAbiParameters([{ type: 'tuple', components: [{ ...KEY_T, name: 'poolKey' }, { name: 'zeroForOne', type: 'bool' }, { name: 'amountIn', type: 'uint128' }, { name: 'amountOutMinimum', type: 'uint128' }, { name: 'hookData', type: 'bytes' }] }],
+        [{ poolKey: keyOf(coin), zeroForOne: buy, amountIn: a, amountOutMinimum: min, hookData: '0x' }]);
+      const [payC, getC] = buy ? [ZERO, coin] : [coin, ZERO];
+      const settle = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [payC, a]);
+      const take = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [getC, min]);
+      const input = encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], ['0x060c0f', [swap, settle, take]]);
+      tn('Confirm in your wallet…');
+      await send({ address: NET.router, abi: UR, functionName: 'execute', args: ['0x10', [input], BigInt(Math.floor(Date.now() / 1000) + 600)], value: buy ? a : 0n });
+      tn('Done.', 'good'); await refresh(); quote();
+    } catch (e) { tn(errText(e), 'bad'); }
+    b.disabled = false;
+  });
+  await refresh(); quote();
+  const iv = setInterval(() => { if (!location.hash.includes(coin)) return clearInterval(iv); refresh(); }, 15000);
+}
+
+// ---------- router ----------
+function route() {
+  const h = location.hash.replace(/^#/, '') || '/';
+  document.querySelectorAll('nav [data-r]').forEach((a) => a.setAttribute('aria-current', h.startsWith(a.dataset.r) && (a.dataset.r !== '/' || h === '/') ? 'page' : 'false'));
+  if (h.startsWith('/launch')) return pageLaunch();
+  if (h.startsWith('/coin/')) return pageCoin(h.slice(6));
+  return pageExplore();
+}
+function rain() {
+  let seed = 41; const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const g = ['|0⟩', '|1⟩', '|+⟩', '|−⟩', '|ψ⟩', '⟨ψ|', 'H', 'X', 'Z', 'T', '⊗', '√½', 'π/4', 'e^iθ', 'α', 'β', 'ρ', 'Σ', 'QFT', 'CNOT', 'U', '0', '1', 'λ', 'ħ'];
+  const cols = innerWidth < 640 ? 12 : 24, bg = $('#bg');
+  for (let c = 0; c < cols; c++) {
+    const d = rnd(), col = document.createElement('div'), r = document.createElement('div');
+    col.className = 'col'; col.style.left = ((c + rnd() * 0.6) / cols * 100).toFixed(2) + '%'; col.style.opacity = (0.4 + d * 0.6).toFixed(2);
+    r.className = 'rain'; r.style.fontSize = Math.round(8 + d * 5) + 'px';
+    r.style.animationDuration = `${Math.round(70 - d * 25)}s, 7s`; r.style.animationDelay = `-${Math.round(rnd() * 70)}s, 0s`;
+    r.textContent = Array.from({ length: 46 }, () => g[Math.floor(rnd() * g.length)]).join('\n');
+    col.append(r); bg.insertBefore(col, bg.lastChild);
+  }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  rain();
+  $('#wallet').addEventListener('click', () => connect().catch((e) => alertNote(errText(e))));
+  if (NET.test) $('#netTag').textContent = NET.name + ' test';
+  window.addEventListener('hashchange', route); route();
+});
+function alertNote(t) { const n = $('#gnote'); n.textContent = t; n.hidden = false; setTimeout(() => (n.hidden = true), 5000); }

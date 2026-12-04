@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sleeve · Backup key</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oxanium:wght@200;300;400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#000; --ink:#E8F1FF; --ink-dim:#8C9BB8; --ink-faint:#7F90B0; --pale:#CFE6FF; --hi:#8FC1FF;
+  --accent:#3D7BFF; --accent-rgb:61,123,255; --warn:#FF8A3D;
+  --gf-font:'Oxanium',ui-sans-serif,system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:300 15px/1.55 var(--gf-font)}
+body::before{content:"";position:fixed;inset:-20%;pointer-events:none;
+  background:radial-gradient(40% 35% at 50% 18%, rgba(var(--accent-rgb),.10), transparent 70%)}
+main{position:relative;max-width:760px;margin:0 auto;padding:72px 24px 96px}
+h1{font:200 clamp(40px,6vw,64px)/1.05 var(--gf-font);letter-spacing:-.01em;margin:0;
+  text-shadow:0 0 28px rgba(var(--accent-rgb),.35)}
+.lede{margin:18px 0 0;color:var(--ink-dim);max-width:560px}
+.tabs{display:flex;gap:28px;margin:48px 0 8px}
+.tabs button{all:unset;cursor:pointer;font:200 26px var(--gf-font);color:var(--ink-faint);transition:color .2s, text-shadow .2s}
+.tabs button[aria-pressed="true"]{color:var(--ink);text-shadow:0 0 18px rgba(var(--accent-rgb),.6)}
+.tabs button:focus-visible{outline:1px solid var(--accent);outline-offset:6px;border-radius:4px}
+section{border-top:1px solid rgba(143,193,255,.12);margin-top:24px;padding-top:8px}
+section[hidden]{display:none}
+.step{display:flex;align-items:baseline;gap:18px;margin:28px 0 6px}
+.step b{font:200 15px var(--gf-font);color:var(--hi);width:18px;flex:none}
+.step span{font:300 17px var(--gf-font)}
+.step.done span{color:var(--ink-dim)}
+
+/* glow fields */
+.gf-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 10px;margin:0 -18px}
+.gf-cell.c2{grid-column:span 2}.gf-cell.c3{grid-column:span 3}.gf-cell.c6{grid-column:span 6}
+@media (max-width:760px){.gf-cell.c2{grid-column:span 3}}
+@media (max-width:480px){.gf-grid{grid-template-columns:1fr;margin:0 -14px}.gf-cell.c2,.gf-cell.c3,.gf-cell.c6{grid-column:auto}}
+.gf-cell{--mx:50%;--my:50%;position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:16px 18px;border-radius:16px;
+  cursor:text;border:1px solid transparent;background:transparent;transition:border-color .25s ease, box-shadow .3s ease}
+@media (max-width:480px){.gf-cell{padding:14px}}
+.gf-cell::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity .3s ease;
+  background:radial-gradient(260px circle at var(--mx) var(--my), rgba(var(--accent-rgb),.14), rgba(var(--accent-rgb),0) 70%)}
+.gf-cell>*{position:relative}
+.gf-cell:hover{border-color:rgba(143,193,255,.10);box-shadow:0 0 34px -14px rgba(var(--accent-rgb),.5)}
+.gf-cell:hover::before,.gf-cell:focus-within::before{opacity:1}
+.gf-cell:focus-within{border-color:rgba(var(--accent-rgb),.5);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.12),0 0 40px -12px rgba(var(--accent-rgb),.6)}
+.gf-cell.out{cursor:default}
+.gf-lbl{font:300 13px/1.3 var(--gf-font);color:var(--ink-dim)}
+.gf-hint{font:300 12.5px/1.45 var(--gf-font);color:var(--ink-faint)}
+.gf-row{display:flex;align-items:baseline;gap:6px;min-width:0}
+.gf-u{font:200 22px var(--gf-font);color:var(--ink-faint)}
+.gf-val{font:200 22px/1.25 var(--gf-font);color:var(--ink);background:transparent;border:0;outline:none;padding:0;margin:0;width:100%;min-width:0;
+  border-radius:0;font-variant-numeric:tabular-nums;-webkit-appearance:none;appearance:none;-moz-appearance:textfield}
+.gf-val::placeholder{color:#3a4866}
+.gf-val::-webkit-outer-spin-button,.gf-val::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.mono{font-size:15px;word-break:break-all;color:var(--pale)}
+.gf-tog{gap:20px}
+.gf-tog button.gf-val{width:auto;cursor:pointer;color:var(--ink-faint);transition:color .2s, text-shadow .2s}
+.gf-tog button.gf-val:hover{color:var(--ink-dim)}
+.gf-tog button.gf-val[aria-pressed="true"]{color:var(--ink);text-shadow:0 0 18px rgba(var(--accent-rgb),.6)}
+.gf-tog button.gf-val:focus-visible{outline:1px solid var(--accent);outline-offset:4px;border-radius:4px}
+input[type=file].gf-val{font-size:15px;color:var(--ink-dim);cursor:pointer}
+input[type=file].gf-val::file-selector-button{font:300 14px var(--gf-font);color:var(--pale);background:transparent;border:1px solid rgba(143,193,255,.3);
+  border-radius:999px;padding:6px 14px;margin-right:12px;cursor:pointer}
+
+.actions{display:flex;align-items:center;gap:22px;margin:18px 0 0;flex-wrap:wrap}
+.gf-btn{font:400 15px var(--gf-font);letter-spacing:.02em;color:#02081a;background:var(--accent);border:0;border-radius:999px;padding:12px 24px;cursor:pointer;
+  box-shadow:0 0 24px -6px rgba(var(--accent-rgb),.8);transition:filter .15s, box-shadow .15s, opacity .2s}
+.gf-btn:hover{filter:brightness(1.12);box-shadow:0 0 30px -4px rgba(var(--accent-rgb),.95)}
+.gf-btn:focus-visible{outline:none;box-shadow:0 0 0 3px rgba(var(--accent-rgb),.35)}
+.gf-btn:disabled{opacity:.35;cursor:default;filter:none}
+button.lnk{font:300 14px var(--gf-font);color:var(--ink-dim);background:none;border:0;padding:2px 0;cursor:pointer;
+  text-decoration:underline;text-decoration-color:rgba(143,193,255,.3);text-underline-offset:4px}
+button.lnk:hover{color:var(--ink);text-decoration-color:var(--accent)}
+.status{min-height:22px;margin:16px 0 0;font-size:14px;color:var(--ink-dim)}
+.status.ok{color:var(--hi)} .status.bad{color:var(--warn)}
+.bar{height:2px;background:#172647;margin-top:14px;position:relative;overflow:hidden;opacity:0;transition:opacity .2s}
+.bar.on{opacity:1}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--accent);box-shadow:0 0 8px var(--accent);transition:width .15s}
+details{margin-top:40px;color:var(--ink-dim);font-size:14px}
+details summary{cursor:pointer;color:var(--ink-faint);list-style:none}
+details summary::after{content:" ▾";font-size:11px}
+details p{margin:10px 0 0;max-width:600px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Backup key</h1>
+  <p class="lede">One key covers every Sleeve coin you hold. Nothing changes until Q-day. After that, your coins only move with this key, so a cracked wallet can't take them.</p>
+
+  <div class="tabs" role="group" aria-label="Mode">
+    <button type="button" data-tab="make" aria-pressed="true">Make</button>
+    <button type="button" data-tab="use" aria-pressed="false">Use</button>
+  </div>
+
+  <!-- ================= MAKE ================= -->
+  <section id="make">
+    <div class="step" id="s1"><b>1</b><span>Make your key</span></div>
+    <div class="gf-grid">
+      <div class="gf-cell out c6"><span class="gf-lbl">Key</span><span class="gf-val mono" id="rootOut">Not made yet</span>
+        <span class="gf-hint">Made here, in your browser. It never leaves this device.</span></div>
+    </div>
+    <div class="actions"><button class="gf-btn" id="makeBtn">Make key</button></div>
+    <div class="bar" id="makeBar"><i></i></div>
+
+    <div class="step" id="s2"><b>2</b><span>Save a backup</span></div>
+    <div class="gf-grid">
+      <label class="gf-cell c3"><span class="gf-lbl">Password</span>
+        <input class="gf-val" id="pw1" type="password" autocomplete="new-password" placeholder="12 characters or more"></label>
+      <label class="gf-cell c3"><span class="gf-lbl">Again</span>
+        <input class="gf-val" id="pw2" type="password" autocomplete="new-password"></label>
+    </div>
+    <div class="actions"><button class="gf-btn" id="saveBtn" disabled>Download backup</button></div>
+
+    <div class="step" id="s3"><b>3</b><span>Register it to your wallet</span></div>
+    <div class="gf-grid">
+      <div class="gf-cell out c6"><span class="gf-lbl">Wallet</span><span class="gf-val mono" id="walletOut">Not connected</span>
+        <span class="gf-hint">Registering is one small transaction, once. After that, nobody can swap your key, including you without it.</span></div>
+    </div>
+    <div class="actions"><button class="gf-btn" id="regBtn" disabled>Register</button></div>
+    <p class="status" id="makeStatus" aria-live="polite"></p>
+  </section>
+
+  <!-- ================= USE ================= -->
+  <section id="use" hidden>
+    <div class="gf-grid">
+      <label class="gf-cell c3"><span class="gf-lbl">Backup file</span><input class="gf-val" id="file" type="file" accept=".json,application/json"></label>
+      <label class="gf-cell c3"><span class="gf-lbl">Password</span><input class="gf-val" id="pw" type="password" autocomplete="current-password"></label>
+      <div class="gf-cell c6" role="group" aria-labelledby="actLbl"><span class="gf-lbl" id="actLbl">Do</span>
+        <span class="gf-row gf-tog" id="actTog">
+          <button type="button" class="gf-val" data-v="sell" aria-pressed="true">Sell</button>
+          <button type="button" class="gf-val" data-v="send" aria-pressed="false">Send</button>
+          <button type="button" class="gf-val" data-v="fees" aria-pressed="false">Withdraw fees</button>
+        </span></div>
+      <label class="gf-cell c6" data-for="sell send"><span class="gf-lbl">Coin</span><input class="gf-val mono" id="coin" placeholder="0x…" spellcheck="false"></label>
+      <label class="gf-cell c3" data-for="sell send"><span class="gf-lbl">Amount</span>
+        <span class="gf-row"><input class="gf-val hug" id="amount" inputmode="decimal" placeholder="0"><span class="gf-u" id="amountUnit">coins</span></span>
+        <span class="gf-hint"><button type="button" class="lnk" id="allBtn">All</button> <span id="balOut"></span></span></label>
+      <label class="gf-cell c3" data-for="sell"><span class="gf-lbl">Least ETH you'll take</span>
+        <span class="gf-row"><input class="gf-val hug" id="minOut" inputmode="decimal" placeholder="0"><span class="gf-u">ETH</span></span>
+        <span class="gf-hint">The sale fails rather than go lower.</span></label>
+      <label class="gf-cell c6"><span class="gf-lbl">To</span><input class="gf-val mono" id="to" placeholder="0x… a fresh wallet" spellcheck="false">
+        <span class="gf-hint">Send to a new wallet made after Q-day, not the old one.</span></label>
+      <div class="gf-cell out c3"><span class="gf-lbl">Keys left</span><span class="gf-val" id="leftOut">–</span></div>
+      <div class="gf-cell out c3"><span class="gf-lbl">Wallet</span><span class="gf-val mono" id="holderOut">–</span></div>
+    </div>
+    <div class="actions"><button class="gf-btn" id="goBtn">Sign and send</button></div>
+    <p class="status" id="useStatus" aria-live="polite"></p>
+  </section>
+
+  <details>
+    <summary>How it works</summary>
+    <p>Your key is 256 one-time signing keys made from hashing alone, which quantum computers can't break. Each action uses one. The last one is kept to swap to a new key.</p>
+    <p>Lose the backup and password and you can still trade normally until Q-day. After it, locked coins can't be moved without them.</p>
+    <p>Any wallet can send your signed action, so after Q-day you don't need your old wallet at all.</p>
+  </details>
+</main>
+
+<script type="module">
+import { keccak_256 } from 'https://cdn.jsdelivr.net/npm/@noble/hashes@2.4.0/sha3.js/+esm';
+/*HASHSIG*/
+
+// ---------- config: filled in from deployments after Sleeve is live ----------
+const NETS = /*NETS*/{ '0x1': { name: 'Ethereum', registry: null, fees: null }, '0xaa36a7': { name: 'Sepolia', registry: null, fees: null } };
+const q = new URLSearchParams(location.search);
+
+// ---------- helpers ----------
+const $ = (id) => document.getElementById(id);
+const hex = (b) => '0x' + Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+const unhex = (h) => Uint8Array.from(h.replace(/^0x/, '').match(/../g).map((x) => parseInt(x, 16)));
+const w = (v) => (typeof v === 'string' ? v.replace(/^0x/, '').padStart(64, '0') : BigInt(v).toString(16).padStart(64, '0'));
+const sel = (sig) => hex(keccak_256(new TextEncoder().encode(sig))).slice(0, 10);
+const data = (sig, ...words) => sel(sig) + words.flat().map(w).join('');
+const isAddr = (a) => /^0x[0-9a-fA-F]{40}$/.test(a);
+const toWei = (s) => { const [i, f = ''] = String(s).trim().split('.'); if (!/^\d*$/.test(i) || !/^\d*$/.test(f)) throw new Error('Not a number'); return BigInt(i || 0) * 10n ** 18n + BigInt((f + '0'.repeat(18)).slice(0, 18) || 0); };
+const fromWei = (v) => { const s = v.toString().padStart(19, '0'); const r = (s.slice(0, -18) + '.' + s.slice(-18)).replace(/\.?0+$/, ''); return r || '0'; };
+const say = (el, text, cls = '') => { el.textContent = text; el.className = 'status ' + cls; };
+const short = (v) => { const n = Number(v) / 1e18; return n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : n.toPrecision(4); };
+// inputs with a unit hug their value, so the unit sits right next to the number
+function hug(el) { el.style.width = 'calc(' + Math.max(1, (el.value || el.placeholder || '').length) + 'ch + 3px)'; }
+document.querySelectorAll('.gf-val.hug').forEach((el) => { hug(el); el.addEventListener('input', () => hug(el)); });
+
+document.querySelectorAll('.gf-cell').forEach((c) => c.addEventListener('pointermove', (e) => {
+  const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px');
+}));
+document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('.tabs button').forEach((o) => o.setAttribute('aria-pressed', o === b ? 'true' : 'false'));
+  $('make').hidden = b.dataset.tab !== 'make'; $('use').hidden = b.dataset.tab !== 'use';
+}));
+
+// ---------- wallet ----------
+const eth = () => { if (!window.ethereum) throw new Error('No wallet found in this browser.'); return window.ethereum; };
+async function net() {
+  const id = await eth().request({ method: 'eth_chainId' });
+  const n = NETS[id]; if (!n) throw new Error('Switch your wallet to Ethereum.');
+  const registry = q.get('registry') || n.registry, fees = q.get('fees') || n.fees;
+  if (!registry) throw new Error(`Sleeve isn't live on ${n.name} yet.`);
+  return { ...n, registry, fees };
+}
+const ethCall = async (to, d) => eth().request({ method: 'eth_call', params: [{ to, data: d }, 'latest'] });
+async function sendTx(to, d) {
+  const [from] = await eth().request({ method: 'eth_requestAccounts' });
+  const hash = await eth().request({ method: 'eth_sendTransaction', params: [{ from, to, data: d }] });
+  for (let i = 0; i < 120; i++) {
+    const rc = await eth().request({ method: 'eth_getTransactionReceipt', params: [hash] });
+    if (rc) { if (rc.status !== '0x1') throw new Error('The transaction failed.'); return hash; }
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+  return hash;
+}
+
+// ---------- backup file: AES-GCM with a PBKDF2 key from the password ----------
+async function aesKey(pw, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 600000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function seal(obj, pw) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aesKey(pw, salt), new TextEncoder().encode(JSON.stringify(obj))));
+  return { sleeve: 'backup-key-v1', pubSeed: obj.pubSeed, root: obj.root, holder: obj.holder || null, salt: hex(salt), iv: hex(iv), data: hex(ct) }; // pubSeed and root are public; the seed stays encrypted
+}
+async function open(file, pw) {
+  if (file.sleeve !== 'backup-key-v1') throw new Error('That isn\'t a Sleeve backup file.');
+  try {
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(file.iv) }, await aesKey(pw, unhex(file.salt)), unhex(file.data));
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch { throw new Error('Wrong password.'); }
+}
+const download = (name, obj) => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+// One-time keys must never sign twice. The page remembers the highest it used, as well as reading the chain.
+const usedKey = (root) => 'sleeve-used-' + root;
+const localNext = (root) => { try { return Number(localStorage.getItem(usedKey(root)) || 0); } catch { return 0; } };
+const markUsed = (root, leaf) => { try { localStorage.setItem(usedKey(root), String(Math.max(localNext(root), leaf + 1))); } catch {} };
+
+// ---------- MAKE ----------
+let made = null, saved = false;
+$('makeBtn').onclick = async () => {
+  const bar = $('makeBar'); bar.classList.add('on'); $('makeBtn').disabled = true;
+  const seed = crypto.getRandomValues(new Uint8Array(32)), pubSeed = crypto.getRandomValues(new Uint8Array(32));
+  await new Promise((r) => setTimeout(r, 30));
+  const key = await generateKeyAsync(seed, pubSeed, (k) => (bar.firstElementChild.style.width = Math.round(k * 100) + '%'));
+  made = { seed: hex(seed), pubSeed: hex(key.pubSeed), root: hex(key.root) };
+  $('rootOut').textContent = made.root; $('s1').classList.add('done'); bar.classList.remove('on');
+  checkSave();
+};
+const checkSave = () => { $('saveBtn').disabled = !(made && $('pw1').value.length >= 12 && $('pw1').value === $('pw2').value); };
+$('pw1').oninput = $('pw2').oninput = checkSave;
+$('saveBtn').onclick = async () => {
+  download(`sleeve-backup-key-${made.root.slice(2, 10)}.json`, await seal(made, $('pw1').value));
+  saved = true; $('s2').classList.add('done'); $('regBtn').disabled = false;
+  say($('makeStatus'), 'Backup downloaded. Keep the file and the password somewhere safe, apart from each other.', 'ok');
+};
+$('regBtn').onclick = async () => {
+  const st = $('makeStatus');
+  try {
+    const n = await net(); const [from] = await eth().request({ method: 'eth_requestAccounts' });
+    $('walletOut').textContent = from.slice(0, 6) + '…' + from.slice(-4);
+    const k = await ethCall(n.registry, data('keyOf(address)', from));
+    if (BigInt('0x' + k.slice(66, 130)) !== 0n) throw new Error('This wallet already has a key registered.');
+    say(st, 'Confirm in your wallet…');
+    await sendTx(n.registry, data('register(bytes32,bytes32)', made.pubSeed, made.root));
+    made.holder = from; download(`sleeve-backup-key-${made.root.slice(2, 10)}.json`, await seal(made, $('pw1').value)); // the file now knows its wallet
+    $('s3').classList.add('done'); say(st, 'Registered. Every Sleeve coin in this wallet is covered.', 'ok');
+  } catch (e) { say(st, e.message || String(e), 'bad'); }
+};
+
+// ---------- USE ----------
+let act = 'sell';
+$('actTog').querySelectorAll('button').forEach((b) => b.onclick = () => {
+  act = b.dataset.v; $('actTog').querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b ? 'true' : 'false'));
+  document.querySelectorAll('[data-for]').forEach((c) => (c.style.display = c.dataset.for.split(' ').includes(act) ? '' : 'none'));
+});
+let fileObj = null;
+$('file').onchange = async () => { fileObj = JSON.parse(await $('file').files[0].text()); $('holderOut').textContent = fileObj.holder ? fileObj.holder.slice(0, 6) + '…' + fileObj.holder.slice(-4) : 'Not in file'; refresh(); };
+$('coin').onchange = refresh;
+async function refresh() {
+  try {
+    if (!fileObj?.holder) return; const n = await net();
+    const k = await ethCall(n.registry, data('keyOf(address)', fileObj.holder));
+    const next = Math.max(Number(BigInt('0x' + k.slice(194, 258))), localNext(fileObj.root));
+    $('leftOut').textContent = Math.max(0, 255 - next);
+    if (isAddr($('coin').value)) {
+      const b = BigInt(await ethCall($('coin').value, data('balanceOf(address)', fileObj.holder)));
+      $('balOut').textContent = `of ${short(b)}`; $('allBtn').onclick = () => { $('amount').value = fromWei(b); hug($('amount')); };
+    }
+  } catch {}
+}
+
+$('goBtn').onclick = async () => {
+  const st = $('useStatus');
+  try {
+    if (!fileObj) throw new Error('Pick your backup file.');
+    const secret = await open(fileObj, $('pw').value), holder = fileObj.holder;
+    if (!holder) throw new Error('This backup was saved before it was registered. Register first, then use the newer file.');
+    const n = await net(), to = $('to').value.trim(); if (!isAddr(to)) throw new Error('Enter the wallet to send to.');
+    const k = await ethCall(n.registry, data('keyOf(address)', holder));
+    const [pubSeed, root, epoch, nextLeaf] = [0, 1, 2, 3].map((i) => '0x' + k.slice(2 + 64 * i, 66 + 64 * i));
+    if (root.toLowerCase() !== secret.root.toLowerCase()) throw new Error('This backup isn\'t the key registered to that wallet.');
+    const leaf = Math.max(Number(BigInt(nextLeaf)), localNext(secret.root));
+    if (leaf >= 255) throw new Error('This key is used up. Swap to a new key first.');
+
+    let app, action, call;
+    if (act === 'fees') {
+      if (!n.fees) throw new Error('Fees aren\'t live yet.'); app = n.fees;
+      action = await ethCall(app, data('withdrawAction(address)', to));
+      call = (s) => data('qWithdraw(address,address,uint256,bytes32[67],bytes32[8])', holder, to, leaf, s.sig.map(hex), s.proof.map(hex));
+    } else {
+      app = $('coin').value.trim(); if (!isAddr(app)) throw new Error('Enter the coin\'s address.');
+      const amount = toWei($('amount').value); if (amount === 0n) throw new Error('Enter an amount.');
+      if (act === 'send') {
+        action = await ethCall(app, data('transferAction(address,uint256)', to, amount));
+        call = (s) => data('qTransfer(address,address,uint256,uint256,bytes32[67],bytes32[8])', holder, to, amount, leaf, s.sig.map(hex), s.proof.map(hex));
+      } else {
+        const minOut = toWei($('minOut').value || '0');
+        const head = await eth().request({ method: 'eth_getBlockByNumber', params: ['latest', false] });
+        const deadline = BigInt(head.timestamp) + 1800n; // 30 minutes of chain time, whatever this computer's clock says
+        action = await ethCall(app, data('sellAction(uint256,uint256,address,uint256)', amount, minOut, to, deadline));
+        call = (s) => data('qSell(address,uint256,uint256,address,uint256,uint256,bytes32[67],bytes32[8])', holder, amount, minOut, to, deadline, leaf, s.sig.map(hex), s.proof.map(hex));
+      }
+    }
+    const digest = await ethCall(n.registry, data('digest(address,uint64,uint256,address,bytes32)', holder, epoch, leaf, app, action));
+    say(st, 'Signing…'); await new Promise((r) => setTimeout(r, 30));
+    const key = generateKey(unhex(secret.seed), unhex(secret.pubSeed));
+    const s = sign(unhex(secret.seed), key, leaf, unhex(digest));
+    markUsed(secret.root, leaf); // before sending: this one-time key is spent whatever happens next
+    say(st, 'Confirm in your wallet. Any wallet can send this.');
+    const hash = await sendTx(app, call(s));
+    say(st, `Done. ${hash.slice(0, 10)}…`, 'ok'); refresh();
+  } catch (e) { say(st, e.message || String(e), 'bad'); }
+};
+
+// Building the 256 one-time keys takes a moment; yield to the page now and then so the bar moves.
+async function generateKeyAsync(seed, pubSeed, onProgress) {
+  onProgress(0.05); await new Promise((r) => setTimeout(r, 16));
+  const key = generateKey(seed, pubSeed); onProgress(1); return key;
+}
+</script>
+</body>
+</html>

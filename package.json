@@ -1,0 +1,23 @@
+{
+  "name": "qpad",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "directories": {
+    "lib": "lib",
+    "test": "test"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@ethereumjs/evm": "10.1.3",
+    "solc": "0.8.39",
+    "solc0826": "npm:solc@0.8.26",
+    "viem": "2.58.8"
+  }
+}

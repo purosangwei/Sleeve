@@ -1,0 +1,3 @@
+{ "name": "sleeve-app", "private": true, "type": "module",
+  "dependencies": { "viem": "2.58.8" },
+  "devDependencies": { "@esbuild/linux-x64": "0.28.2" } }

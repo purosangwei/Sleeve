@@ -1,0 +1,77 @@
+// Sleeve site server: serves the built pages and pins a coin's image and links to IPFS (through Pinata) so the
+// coin can carry a permanent ipfs:// link. No dependencies. The Pinata key stays here, never in the browser.
+// Env: PINATA_JWT (required for /api/pin), PORT.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist');
+const PORT = Number(process.env.PORT || 10000);
+const JWT = process.env.PINATA_JWT || '';
+const MAX_BODY = 1.6 * 1024 * 1024, MAX_IMG = 1024 * 1024;
+const IMG_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
+const PAGES = { '/': 'index.html', '/index.html': 'index.html', '/key.html': 'key.html' };
+
+// 12 pins per address per hour, so the key can't be drained.
+const hits = new Map();
+function limited(ip) {
+  const now = Date.now(), h = (hits.get(ip) || []).filter((t) => now - t < 3600e3);
+  h.push(now); hits.set(ip, h);
+  if (hits.size > 50000) hits.clear();
+  return h.length > 12;
+}
+
+const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+function link(v, hosts) { // https only, and only on the expected sites for X and Telegram
+  const s = clean(v, 200); if (!s) return '';
+  try { const u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); if (u.protocol !== 'https:') return null; if (hosts && !hosts.includes(u.hostname.replace(/^www\./, ''))) return null; return u.href; } catch { return null; }
+}
+
+async function pin(blob, name) {
+  const fd = new FormData(); fd.append('file', blob, name); fd.append('network', 'public');
+  const r = await fetch('https://uploads.pinata.cloud/v3/files', { method: 'POST', headers: { Authorization: 'Bearer ' + JWT }, body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j?.data?.cid) throw new Error('Pinning failed (' + r.status + ')');
+  return j.data.cid;
+}
+
+async function handlePin(req, res) {
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
+  if (!JWT) return send(503, { error: 'Image uploads are switched off right now.' });
+  if (limited(ip)) return send(429, { error: 'Too many uploads. Try again in a while.' });
+  if (Number(req.headers['content-length'] || 0) > MAX_BODY) return send(413, { error: 'Keep the image under 1 MB.' });
+  let fd;
+  try { fd = await new Request('http://x/', { method: 'POST', headers: req.headers, body: req, duplex: 'half' }).formData(); }
+  catch { return send(400, { error: 'Bad upload.' }); }
+  const img = fd.get('image');
+  const name = clean(fd.get('name'), 32), symbol = clean(fd.get('symbol'), 10);
+  if (!name || !/^[A-Za-z0-9]{1,10}$/.test(symbol)) return send(400, { error: 'Name and ticker first.' });
+  const website = link(fd.get('website')), twitter = link(fd.get('twitter'), ['x.com', 'twitter.com']), telegram = link(fd.get('telegram'), ['t.me', 'telegram.me']);
+  if (website === null || twitter === null || telegram === null) return send(400, { error: 'Links must be https, X links on x.com and Telegram links on t.me.' });
+  try {
+    let image = '';
+    if (img && typeof img === 'object' && img.size) {
+      if (img.size > MAX_IMG) return send(413, { error: 'Keep the image under 1 MB.' });
+      const ext = IMG_TYPES[img.type]; if (!ext) return send(400, { error: 'PNG, JPG, GIF or WebP only.' });
+      const head = new Uint8Array(await img.slice(0, 12).arrayBuffer()); // check the file really is that kind of image
+      const ok = ext === 'png' ? head[0] === 0x89 && head[1] === 0x50 : ext === 'jpg' ? head[0] === 0xff && head[1] === 0xd8 : ext === 'gif' ? head[0] === 0x47 && head[1] === 0x49 : head[8] === 0x57 && head[9] === 0x45;
+      if (!ok) return send(400, { error: 'That file isn\'t a real image.' });
+      image = 'ipfs://' + await pin(img, `${symbol}.${ext}`);
+    }
+    const meta = { name, symbol, description: clean(fd.get('description'), 280), image, website, twitter, telegram, showName: true, createdOn: 'Sleeve' };
+    const cid = await pin(new Blob([JSON.stringify(meta)], { type: 'application/json' }), `${symbol}.json`);
+    send(200, { uri: 'ipfs://' + cid, image });
+  } catch (e) { send(502, { error: e.message }); }
+}
+
+http.createServer((req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (req.method === 'POST' && url.pathname === '/api/pin') return void handlePin(req, res);
+  const file = PAGES[url.pathname];
+  if (req.method !== 'GET' || !file) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',
+    'referrer-policy': 'no-referrer', 'strict-transport-security': 'max-age=31536000', 'cache-control': 'no-cache' });
+  fs.createReadStream(path.join(DIR, file)).pipe(res);
+}).listen(PORT, () => console.log('Sleeve site on', PORT));

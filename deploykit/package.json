@@ -1,0 +1,7 @@
+{
+  "name": "sleeve-kit",
+  "private": true,
+  "type": "module",
+  "description": "Deploy Sleeve, launch coins and run the fee keeper. Contracts are precompiled in artifacts.json.",
+  "dependencies": { "viem": "2.58.8" }
+}
