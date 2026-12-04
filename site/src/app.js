@@ -439,6 +439,8 @@ async function pageCoin(addr, fresh = false) {
     ${NET.test ? '' : `<iframe class="chart" title="Chart" src="https://dexscreener.com/ethereum/${coin}?embed=1&theme=dark&info=0&trades=0" loading="lazy"></iframe>`}
     <div class="charts">${dex}<a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a></div>
     <div class="socials" id="socials"></div>
+    <div class="chartw" id="chartw"><div class="chhead"><span class="lbl">Market cap</span><span class="chv" id="chv"></span></div><svg id="ch" viewBox="0 0 640 200" preserveAspectRatio="none" aria-label="Market cap chart"></svg><p class="dim small" id="chnote">Loading trades…</p></div>
+    <div class="trades"><div class="trow thead"><span>Type</span><span>ETH</span><span>Coins</span><span>Market cap</span><span class="hide-s">Wallet</span><span>Age</span></div><div id="tlist"></div></div>
   </div>
   <aside class="col side trade">
     <div class="grid">
@@ -517,12 +519,79 @@ async function pageCoin(addr, fresh = false) {
       const input = encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], ['0x060c0f', [swap, settle, take]]);
       tn('Confirm in your wallet…');
       await send({ address: NET.router, abi: UR, functionName: 'execute', args: ['0x10', [input], BigInt(Math.floor(Date.now() / 1000) + 600)], value: buy ? a : 0n });
-      tn('Done.', 'good'); await refresh(); quote();
+      tn('Done.', 'good'); await refresh(); quote(); tradesFor(info);
     } catch (e) { tn(errText(e), 'bad'); }
     b.disabled = false;
   });
-  await refresh(); quote();
-  const iv = setInterval(() => { if (!location.hash.includes(coin)) return clearInterval(iv); refresh(); }, 15000);
+  await refresh(); quote(); tradesFor(info);
+  const iv = setInterval(() => { if (!location.hash.includes(coin)) return clearInterval(iv); refresh(); tradesFor(info); }, 15000);
+}
+
+// ---------- trades: the pool's own Swap events from Uniswap's PoolManager ----------
+const PM = { sepolia: '0xE03A1074c86CFeDd5C142C4F04F1a1536e203543', mainnet: '0x000000000004444c5dc75cB358380D2e3dE08A90' }[NET_KEY];
+const EV_SWAP = parseAbi(['event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)'])[0];
+const tradeCache = new Map(); // coin -> { from, trades: [] , head }
+const blockTime = new Map();
+async function timeOf(b) { if (!blockTime.has(b)) blockTime.set(b, pub.getBlock({ blockNumber: b }).then((x) => Number(x.timestamp))); return blockTime.get(b); }
+async function launchBlock(coin) {
+  const head = await pub.getBlockNumber(); const from = NET.fromBlock || 0n;
+  for (let to = head, n = 0; to >= from && n < 60; n++) {
+    const lo = to - 9000n > from ? to - 9000n : from;
+    const got = await pub.getLogs({ address: NET.launchpad, event: EV_LAUNCH, args: { coin }, fromBlock: lo, toBlock: to }).catch(() => null);
+    if (got?.length) return got[0].blockNumber;
+    to = lo - 1n;
+  }
+  return head - 50000n;
+}
+async function loadTrades(info) {
+  const coin = info.coin, id = poolId(coin);
+  let st = tradeCache.get(coin);
+  if (!st) { st = { from: await launchBlock(coin), trades: [] }; tradeCache.set(coin, st); }
+  const head = await pub.getBlockNumber();
+  for (let lo = st.from; lo <= head; lo += 9001n) {
+    const hi = lo + 9000n < head ? lo + 9000n : head;
+    let got; for (let i = 0; i < 3 && !got; i++) got = await pub.getLogs({ address: PM, event: EV_SWAP, args: { id }, fromBlock: lo, toBlock: hi }).catch(() => null);
+    if (!got) break;
+    for (const l of got) {
+      const a0 = l.args.amount0, a1 = l.args.amount1, buy = a0 < 0n;
+      st.trades.push({ buy, eth: buy ? -a0 : a0, coins: buy ? a1 : -a1, mc: mcWei(info.supply, l.args.sqrtPriceX96), block: l.blockNumber, tx: l.transactionHash, idx: l.logIndex });
+    }
+    st.from = hi + 1n;
+  }
+  return st.trades;
+}
+function drawChart(trades) {
+  const svg = $('#ch'); if (!svg) return;
+  if (trades.length < 2) { svg.innerHTML = ''; $('#chnote').textContent = trades.length ? 'One trade so far' : 'No trades yet'; return; }
+  $('#chnote').textContent = '';
+  const W = 640, H = 200, pad = 8, vals = trades.map((t) => Number(formatEther(t.mc)));
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || hi * 0.05 || 1;
+  const pts = vals.map((v, i) => [pad + (i / (vals.length - 1)) * (W - pad * 2), H - pad - ((v - lo) / span) * (H - pad * 2 - 18)]);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const last = pts[pts.length - 1], up = vals[vals.length - 1] >= vals[0];
+  const grid = [0.25, 0.5, 0.75].map((g) => `<line x1="0" x2="${W}" y1="${H * g}" y2="${H * g}" class="gl"/>`).join('');
+  svg.innerHTML = `<defs><linearGradient id="chg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3D7BFF" stop-opacity=".45"/><stop offset="1" stop-color="#3D7BFF" stop-opacity="0"/></linearGradient>
+    <filter id="chglow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+    ${grid}<path d="${line} L${last[0]} ${H} L${pts[0][0]} ${H} Z" fill="url(#chg)"/>
+    <path d="${line}" class="cl${up ? '' : ' dn'}" filter="url(#chglow)"/><circle cx="${last[0]}" cy="${last[1]}" r="4" class="cdot${up ? '' : ' dn'}"/>`;
+  $('#chv').textContent = mcap(trades[trades.length - 1].mc);
+}
+async function drawTrades(trades) {
+  const list = $('#tlist'); if (!list) return;
+  const recent = trades.slice(-25).reverse(), now = Date.now() / 1000;
+  const rows = await Promise.all(recent.map(async (t) => {
+    t.ts ??= await timeOf(t.block).catch(() => 0);
+    t.who ??= await pub.getTransaction({ hash: t.tx }).then((x) => x.from).catch(() => null);
+    return t;
+  }));
+  if (!$('#tlist')) return;
+  list.innerHTML = rows.length ? rows.map((t) => `<a class="trow" href="${NET.explorer}/tx/${t.tx}" target="_blank" rel="noopener">
+    <span class="${t.buy ? 'good' : 'bad'}">${t.buy ? 'Buy' : 'Sell'}</span><span>${eth(t.eth, 4)}</span><span>${big(coinsOf(t.coins))}</span><span>${mcap(t.mc)}</span>
+    <span class="hide-s dim2">${t.who ? short(t.who) : '–'}</span><span class="dim2">${t.ts ? ago(now - t.ts) : '–'}</span></a>`).join('') : '<p class="dim small pad">No trades yet.</p>';
+}
+async function tradesFor(info) {
+  try { await ethUsdP; const tr = await loadTrades(info); drawChart(tr); await drawTrades(tr); }
+  catch { if ($('#chnote')) $('#chnote').textContent = "Couldn't load trades right now."; }
 }
 
 // ---------- router ----------
