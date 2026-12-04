@@ -23,9 +23,9 @@ function limited(ip) {
 }
 
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
-function link(v, hosts) { // https only, and only on the expected sites for X and Telegram
+function link(v, hosts) { // the site sends full https links; anything else is refused
   const s = clean(v, 200); if (!s) return '';
-  try { const u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s); if (u.protocol !== 'https:') return null; if (hosts && !hosts.includes(u.hostname.replace(/^www\./, ''))) return null; return u.href; } catch { return null; }
+  try { const u = new URL(s); if (u.protocol !== 'https:' || /\s/.test(s)) return null; if (hosts && !hosts.includes(u.hostname.replace(/^www\./, ''))) return null; return u.href; } catch { return null; }
 }
 
 async function pin(blob, name) {
@@ -49,7 +49,7 @@ async function handlePin(req, res) {
   const name = clean(fd.get('name'), 32), symbol = clean(fd.get('symbol'), 10);
   if (!name || !/^[A-Za-z0-9]{1,10}$/.test(symbol)) return send(400, { error: 'Name and ticker first.' });
   const website = link(fd.get('website')), twitter = link(fd.get('twitter'), ['x.com', 'twitter.com']), telegram = link(fd.get('telegram'), ['t.me', 'telegram.me']);
-  if (website === null || twitter === null || telegram === null) return send(400, { error: 'Links must be https, X links on x.com and Telegram links on t.me.' });
+  if (website === null || twitter === null || telegram === null) return send(400, { error: `Check the ${website === null ? 'website' : twitter === null ? 'X' : 'Telegram'} link.` });
   try {
     let image = '';
     if (img && typeof img === 'object' && img.size) {

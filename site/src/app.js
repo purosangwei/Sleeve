@@ -138,6 +138,20 @@ async function latestCoins(n = 60) {
   }));
 }
 
+// Links: all optional. X and Telegram take a handle or a link; the website takes any address. Returns a full https link,
+// '' when empty, or null when it can't be read.
+function normLink(kind, raw) {
+  let v = String(raw || '').trim(); if (!v) return '';
+  if (kind === 'x' || kind === 'tg') {
+    const hosts = kind === 'x' ? /^(https?:\/\/)?(www\.)?(x|twitter)\.com\//i : /^(https?:\/\/)?(www\.)?(t|telegram)\.me\//i;
+    v = v.replace(hosts, '').replace(/^@/, '').split(/[/?#]/)[0];
+    if (!/^[A-Za-z0-9_]{1,32}$/.test(v)) return null;
+    return (kind === 'x' ? 'https://x.com/' : 'https://t.me/') + v;
+  }
+  if (/\s/.test(v)) return null;
+  try { const u = new URL(/^https?:\/\//i.test(v) ? v : 'https://' + v); if (!/\.[a-z]{2,}$/i.test(u.hostname)) return null; u.protocol = 'https:'; return u.href.replace(/\/$/, ''); } catch { return null; }
+}
+
 // ---------- pages ----------
 const view = () => $('#view');
 function avatar(sym, info) {
@@ -248,9 +262,9 @@ async function pageLaunch() {
       <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">PNG, JPG or GIF, under 1 MB</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
       <label class="gf c4"><span class="lbl">About</span><textarea class="val sm" id="about" maxlength="280" rows="3" placeholder="One line people read first"></textarea></label>
       <details class="c6 more"><summary>Links</summary><div class="grid">
-        <label class="gf c2"><span class="lbl">X</span><input class="val sm" id="lx" placeholder="x.com/yourcoin"></label>
-        <label class="gf c2"><span class="lbl">Telegram</span><input class="val sm" id="ltg" placeholder="t.me/yourcoin"></label>
-        <label class="gf c2"><span class="lbl">Website</span><input class="val sm" id="lweb" placeholder="yourcoin.xyz"></label></div></details>
+        <label class="gf c2"><span class="lbl">X</span><input class="val sm" id="lx" placeholder="@yourcoin" data-k="x"><span class="hint" id="lxH"></span></label>
+        <label class="gf c2"><span class="lbl">Telegram</span><input class="val sm" id="ltg" placeholder="yourcoin" data-k="tg"><span class="hint" id="ltgH"></span></label>
+        <label class="gf c2"><span class="lbl">Website</span><input class="val sm" id="lweb" placeholder="yourcoin.xyz" data-k="web"><span class="hint" id="lwebH"></span></label></div></details>
       <label class="gf c6 file"><span class="lbl">Vault key</span><span class="val sm" id="keyState">None, dev buy goes to your wallet</span><span class="hint">Optional. Load a backup from the <a href="./key.html" target="_blank" rel="noopener">key page</a> to lock the dev buy in a quantum-safe vault.</span><input type="file" id="keyFile" accept=".json,application/json"></label>
     </form>
     <div class="outs" aria-live="polite">
@@ -269,6 +283,11 @@ async function pageLaunch() {
     <p>Each ticker can have three live coins at once. A second costs 0.05 ETH and a third 0.1 ETH, paid to Sleeve. Coins that stop trading free their spot after three days.</p>
     <p>Holders can register a backup key, so their coins stay safe if quantum computers ever break wallet keys.</p></details></aside></section>`;
   const root = view(); glowCells(root); toggles(root);
+  ['lx', 'ltg', 'lweb'].forEach((id) => $('#' + id).addEventListener('input', (e) => {
+    const out = normLink(e.target.dataset.k, e.target.value), h = $('#' + id + 'H');
+    h.textContent = out === null ? (id === 'lweb' ? 'Check the address' : 'Letters, numbers and _ only') : out ? out.replace('https://', '') : '';
+    h.className = 'hint' + (out === null ? ' bad' : '');
+  }));
   let image = null;
   $('#imgFile').addEventListener('change', (e) => {
     const f = e.target.files[0]; image = null; const ph = $('#picHint');
@@ -331,7 +350,9 @@ async function pageLaunch() {
       if (full) throw new Error(`There are already 3 live $${v.tick.toUpperCase()} coins.`);
       if (fee > 0n && !(await pvpAsk(live, fee))) { go.disabled = false; return note(''); }
       let uri = '';
-      const about = $('#about').value.trim(), lx = $('#lx').value.trim(), ltg = $('#ltg').value.trim(), lweb = $('#lweb').value.trim();
+      const about = $('#about').value.trim(), lx = normLink('x', $('#lx').value), ltg = normLink('tg', $('#ltg').value), lweb = normLink('web', $('#lweb').value);
+      const badL = [[lx, 'X'], [ltg, 'Telegram'], [lweb, 'Website']].find((x) => x[0] === null);
+      if (badL) { $('details.more').open = true; throw new Error(`Check the ${badL[1]} link.`); }
       if (image || about || lx || ltg || lweb) {
         note('Saving the image and links…');
         const fd = new FormData();
