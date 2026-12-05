@@ -74,7 +74,12 @@ console.log(`  balance            ${formatEther(await pub.getBalance({ address: 
 for (const p of plan) {
   // Anyone can push the same CREATE2 deploy first; the result is the same contract, so just carry on.
   if (p.to === CREATE2 && (await pub.getBytecode({ address: p.address }))) { console.log(`  ✓ ${p.name.padEnd(18)} already deployed at ${p.address}`); continue; }
-  const hash = await wallet.sendTransaction({ to: p.to ?? null, data: p.data });
+  // Public RPCs can serve the next estimate from a node a block behind: retry a few times before giving up.
+  let hash;
+  for (let i = 0; ; i++) {
+    try { hash = await wallet.sendTransaction({ to: p.to ?? null, data: p.data }); break; }
+    catch (e) { if (i >= 6) throw e; await new Promise((r) => setTimeout(r, 4000)); }
+  }
   const rc = await pub.waitForTransactionReceipt({ hash });
   if (rc.status !== 'success') throw new Error(`${p.name} failed: ${net.explorer}/tx/${hash}`);
   // Public RPCs can lag a block behind the receipt, so give the code a few seconds to show up.

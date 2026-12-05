@@ -209,21 +209,34 @@ async function pageExplore() {
     <div class="xlist"><div class="xrow xhead"><span>Coin</span><span>Market cap</span><span>24h volume</span><span class="hide-s">Age</span><span></span></div><div id="list" aria-live="polite"><p class="dim pad">Loading coins…</p></div></div></section>`;
   const root = view(); glowCells(root); toggles(root);
   let coins = [];
+  // A new coin's address stays off the site until its launch tax is over (5 blocks, about a minute),
+  // so only chain-reading bots pay the 25%. Coins whose launch time isn't known yet wait too.
+  const HIDE_SECS = 75;
+  const shown = (c, now) => c.ts && now - c.ts >= HIDE_SECS;
+  let tick = null;
+  const launching = (now) => {
+    const w = coins.filter((c) => c.ts && now - c.ts < HIDE_SECS);
+    if (!w.length) { clearInterval(tick); tick = null; return ''; }
+    if (!tick) tick = setInterval(() => { if (!$('#list')) { clearInterval(tick); tick = null; return; } draw(); drawStrip(); }, 1000);
+    const left = Math.max(0, Math.ceil(HIDE_SECS - (now - Math.max(...w.map((c) => c.ts)))));
+    return `<div class="xrow launching"><span class="xc"><span class="cn"><b>${w.length === 1 ? 'A new coin is launching' : w.length + ' new coins launching'}</b><span>Address shows in 0:${String(left).padStart(2, '0')}</span></span></span><span></span><span></span><span class="hide-s"></span><span></span></div>`;
+  };
   const draw = () => {
     const q = exploreState.q.toLowerCase(), now = Date.now() / 1000;
-    let list = coins.filter((c) => !q || c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q) || c.coin.toLowerCase() === q);
+    let list = coins.filter((c) => shown(c, now)).filter((c) => !q || c.name.toLowerCase().includes(q) || c.symbol.toLowerCase().includes(q) || c.coin.toLowerCase() === q);
     if (exploreState.filter === 'new') list = list.filter((c) => c.ts && now - c.ts < 86400);
     if (exploreState.filter === 'live') list = list.filter((c) => c.live);
     const by = { trend: (a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1), mc: (a, b) => (b.mc > a.mc ? 1 : -1), new: (a, b) => b.n - a.n }[exploreState.sort];
     list.sort(by);
-    $('#list').innerHTML = list.length ? list.map((c) => `<a class="xrow" href="#/coin/${c.coin}"><span class="xc"><span class="xl" data-av="${c.coin}" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span>
+    $('#list').innerHTML = launching(now) + (list.length ? list.map((c) => `<a class="xrow" href="#/coin/${c.coin}"><span class="xc"><span class="xl" data-av="${c.coin}" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span>
         <span class="cn"><b>${esc(c.name)}</b><span>$${esc(c.symbol)}${c.live ? '' : ' · quiet'}</span></span></span>
         <span class="num">${mcap(c.mc)}</span><span class="num dim2">${c.vol ? eth(c.vol, 3) + ' ETH' : '–'}</span><span class="num dim2 hide-s">${c.ts ? ago(now - c.ts) : '–'}</span><span class="qbw"><span class="qb">Buy</span></span></a>`).join('')
-      : `<p class="dim pad">${coins.length ? 'No coins match. <button type="button" class="lnk" id="clr">Clear search</button>' : 'No coins yet. <a href="#/launch">Launch the first one</a>.'}</p>`;
+      : `<p class="dim pad">${coins.length ? (coins.some((c) => !c.ts) ? 'Loading coins…' : 'No coins match. <button type="button" class="lnk" id="clr">Clear search</button>') : 'No coins yet. <a href="#/launch">Launch the first one</a>.'}</p>`);
     $('#clr')?.addEventListener('click', () => { exploreState.q = ''; $('#q').value = ''; draw(); });
   };
   const drawStrip = () => {
-    const top = [...coins].sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
+    const nowS = Date.now() / 1000;
+    const top = [...coins].filter((c) => shown(c, nowS)).sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
     if (!top.length) { $('.strip').hidden = true; return; }
     const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" aria-label="${esc(c.name)}, number ${i + 1}"><div class="tb" style="${banner(c)}"></div>
       <span class="tl" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span><span class="tr">#${i + 1}</span>
