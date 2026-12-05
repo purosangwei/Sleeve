@@ -27,7 +27,7 @@ const QT = parseAbi(['function quoteExactInputSingle(((address currency0,address
 const P2 = parseAbi(['function approve(address,address,uint160,uint48)', 'function allowance(address,address,address) view returns (uint160,uint48,uint48)']);
 const UR = parseAbi(['function execute(bytes commands, bytes[] inputs, uint256 deadline) payable']);
 const FEES = parseAbi(['function feeBps(address) view returns (uint256)']);
-const BB = parseAbi(['function pot(address) view returns (uint256)', 'function burned(address) view returns (uint256)', 'function burn(address,uint256) returns (uint256)']);
+const BB = parseAbi(['function pot(address) view returns (uint256)', 'function burned(address) view returns (uint256)', 'function lastBurn(address) view returns (uint256)', 'function burn(address,uint256) returns (uint256)']);
 
 const keyOf = (coin) => ({ currency0: ZERO, currency1: coin, fee: 0, tickSpacing: 200, hooks: NET.launchpad });
 const KEY_T = { type: 'tuple', components: [{ name: 'currency0', type: 'address' }, { name: 'currency1', type: 'address' }, { name: 'fee', type: 'uint24' }, { name: 'tickSpacing', type: 'int24' }, { name: 'hooks', type: 'address' }] };
@@ -525,17 +525,21 @@ async function pageCoin(addr, fresh = false) {
     try { await ethUsdP; setOut($('#cMc'), mcap(await mcOf(info))); } catch {}
     if (me) { bal = await pub.readContract({ address: coin, abi: ERC20, functionName: 'balanceOf', args: [me] }); if ($('#cBal')) setOut($('#cBal'), big(coinsOf(bal))); }
     if (NET.buyback && $('#bb')) try {
-      const [pot, burned] = await Promise.all(['pot', 'burned'].map((f) => pub.readContract({ address: NET.buyback, abi: BB, functionName: f, args: [coin] })));
+      const [pot, burned, last] = await Promise.all(['pot', 'burned', 'lastBurn'].map((f) => pub.readContract({ address: NET.buyback, abi: BB, functionName: f, args: [coin] })));
       if (pot || burned) {
         $('#bb').hidden = false;
         $('#bbv').textContent = `${big(coinsOf(burned))} burned${pot ? ` · ${(Number(pot) / 1e18).toFixed(4)} ETH waiting` : ''}`;
-        $('#bbGo').hidden = pot < 2000000000000000n;
+        // Sleeve's keeper burns the pot regularly; anyone can step in once it has gone 3 days without a burn.
+        $('#bbGo').hidden = pot < 2000000000000000n || Date.now() / 1000 < Number(last) + 3 * 86400;
       }
     } catch {}
   }
   $('#bbGo')?.addEventListener('click', async () => {
     const b = $('#bbGo'); b.disabled = true; b.textContent = 'Burning…';
-    try { await send({ address: NET.buyback, abi: BB, functionName: 'burn', args: [coin, 0n] }); b.textContent = 'Burned'; refresh(); }
+    try {
+      const { result } = await pub.simulateContract({ address: NET.buyback, abi: BB, functionName: 'burn', args: [coin, 0n], account: me });
+      await send({ address: NET.buyback, abi: BB, functionName: 'burn', args: [coin, result * 99n / 100n] }); b.textContent = 'Burned'; refresh();
+    }
     catch (e) { b.textContent = 'Burn now'; b.disabled = false; }
   });
   function amountIn() {

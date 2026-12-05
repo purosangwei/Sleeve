@@ -11,6 +11,7 @@ const canaryAddr = '0x' + hex(keccak_256(secp256k1.getPublicKey(canaryPriv, fals
 const ME = CALLER.toString();
 const BOB = '0x00000000000000000000000000000000000000b0';
 const EVE = '0x00000000000000000000000000000000000000ee';
+const KEEPER = '0x00000000000000000000000000000000000000cc';
 const ATT = '0x00000000000000000000000000000000000000a7';
 const TREAS = '0x0000000000000000000000000000000000007e45';
 const DEAD = '0x000000000000000000000000000000000000dead';
@@ -39,7 +40,7 @@ async function world() {
   const alarm = await c.deploy('test/Mocks.sol', 'QAlarmTest', [canaryAddr, owner.toString(), meter.toString()]);
   const reg = await c.deploy('KeyRegistry.sol', 'KeyRegistry', [alarm.toString()]);
   const pm = (await c.send(undefined, '0x' + poolManagerBytecode() + word(ME))).address;
-  const buyback = await c.deploy('SleeveBuyback.sol', 'SleeveBuyback', [pm.toString()]);
+  const buyback = await c.deploy('SleeveBuyback.sol', 'SleeveBuyback', [pm.toString(), KEEPER]);
   const fees = await c.deploy('SleeveFees.sol', 'SleeveFees', [reg.toString(), meter.toString(), alarm.toString(), TREAS, ATT, EF, P11, buyback.toString()]);
   await c.send(meter, call('setRecorder(address)', fees.toString()));
   const sfees = await c.deploy('SleeveStockFees.sol', 'SleeveStockFees', [reg.toString(), meter.toString(), fees.toString(), TREAS, EF, P11]);

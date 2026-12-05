@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { encodeAbiParameters, parseAbiParameters, getContractAddress, keccak256, concat, toHex, pad, parseAbi,
   encodeFunctionData, isAddress, formatEther } from 'viem';
 import { env, clients, read, backupKey, CREATE2 } from './common.mjs';
+import { privateKeyToAccount } from 'viem/accounts';
 process.on('uncaughtException', (e) => { console.error('\n' + (e.shortMessage || e.message)); process.exit(1); });
 
 const DRY = process.argv.includes('--dry');
@@ -43,7 +44,10 @@ const meter = create('meter', 'ActivityMeter');
 const alarm = create('alarm', 'QAlarm', enc('uint256,uint256,address,address', [BigInt(art.canary.counter), BigInt(art.canary.y), vault, meter]));
 const registry = create('registry', 'KeyRegistry', enc('address', [alarm]));
 // Creator fees set to "holders" go here and buy the coin back to burn it.
-const buyback = create('buyback', 'SleeveBuyback', enc('address', [net.poolManager]));
+// The keeper is the only wallet that burns holder pots at first (with a fair minimum); anyone can after 3 quiet days.
+const keeperAddr = env.KEEPER || (env.KEEPER_KEY ? privateKeyToAccount(env.KEEPER_KEY).address : null);
+if (!isAddress(keeperAddr || '')) throw new Error('Set KEEPER_KEY (or KEEPER, its address) in .env: the keeper burns holder buybacks.');
+const buyback = create('buyback', 'SleeveBuyback', enc('address,address', [net.poolManager, keeperAddr]));
 const fees = create('fees', 'SleeveFees', enc('address,address,address,address,address,bytes32,bytes32,address',
   [registry, meter, alarm, vault, attester, handle('ethereumfdn'), handle('projecteleven'), buyback]));
 const ladder = create('ladder', 'SleeveLadder', enc('address', [net.poolManager]));
@@ -62,7 +66,7 @@ call('meter.setRecorder', meter, 'setRecorder(address)', [fees]);
 call('fees.addLauncher', fees, 'addLauncher(address)', [launchpad]);
 call('buyback.setFees', buyback, 'setFees(address)', [fees]);
 call('ladder.setLaunchpad', ladder, 'setLaunchpad(address)', [launchpad]);
-Object.assign(out, { chain: net.name, poolManager: net.poolManager, deployer, attester, flagship, canary: art.canary.address, deployedAt: new Date().toISOString() });
+Object.assign(out, { chain: net.name, poolManager: net.poolManager, deployer, attester, flagship, keeper: keeperAddr, canary: art.canary.address, deployedAt: new Date().toISOString() });
 
 console.log(`${DRY ? 'Plan' : 'Deploying Sleeve'} on ${net.name} from ${deployer}`);
 for (const p of plan) console.log(`  ${p.name.padEnd(18)} ${p.address || '→ ' + p.to}`);

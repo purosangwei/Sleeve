@@ -14,6 +14,7 @@ const HOLDER_KEY = generateKey(hexToBytes('0x' + 'd1'.repeat(32)), hexToBytes('0
 const ME = CALLER.toString();
 const BOB = '0x00000000000000000000000000000000000000b0';
 const EVE = '0x00000000000000000000000000000000000000ee';
+const KEEPER = '0x00000000000000000000000000000000000000cc';
 const ATT = '0x00000000000000000000000000000000000000a7';
 const TREAS = '0x0000000000000000000000000000000000007e45';
 const DEAD = '0x000000000000000000000000000000000000dead';
@@ -47,7 +48,7 @@ async function world() {
   const pmr = await c.send(undefined, '0x' + poolManagerBytecode() + word(ME));
   assert.ok(pmr.ok, 'pool manager deploy');
   const pm = pmr.address;
-  const buyback = await c.deploy('SleeveBuyback.sol', 'SleeveBuyback', [pm.toString()]);
+  const buyback = await c.deploy('SleeveBuyback.sol', 'SleeveBuyback', [pm.toString(), KEEPER]);
   const fees = await c.deploy('SleeveFees.sol', 'SleeveFees', [reg.toString(), meter.toString(), alarm.toString(), TREAS, ATT, EF, P11, buyback.toString()]);
   assert.ok((await c.send(buyback, call('setFees(address)', fees.toString()))).ok);
   await c.send(meter, call('setRecorder(address)', fees.toString()));
@@ -458,11 +459,18 @@ test('holders: a coin whose creator fee goes to holders buys itself back and bur
   const potBefore = big(await w.c.send(w.buyback, call('pot(address)', L.coin)));
   assert.ok(potBefore > 0n, 'the holder share arrived');
   const deadBefore = await w.bal(L.coin, DEAD);
-  const r = await w.c.send(w.buyback, call('burn(address,uint256)', L.coin, 0), 0n, at(EVE)); // anyone can trigger it
+  assert.equal((await w.c.send(w.buyback, call('burn(address,uint256)', L.coin, 0), 0n, at(EVE))).ok, false, 'only the keeper, at first');
+  const r = await w.c.send(w.buyback, call('burn(address,uint256)', L.coin, 0), 0n, at(KEEPER));
   assert.ok(r.ok);
   assert.equal(big(await w.c.send(w.buyback, call('pot(address)', L.coin))), 0n);
   assert.ok(await w.bal(L.coin, DEAD) > deadBefore, 'coins burned');
   assert.equal((await w.c.send(w.buyback, call('fund(address)', L.coin), E, at(EVE))).ok, false, 'only the fee contract funds it');
+  // after 3 days with no burn, anyone may trigger one, so a pot can't get stuck if the keeper stops
+  for (let i = 0; i < 4; i++) assert.ok((await w.swap(L.key, true, -E, E)).ok);
+  assert.ok((await w.c.send(w.pad, call('distribute(address)', L.coin))).ok);
+  assert.equal((await w.c.send(w.buyback, call('burn(address,uint256)', L.coin, 0), 0n, at(EVE))).ok, false);
+  w.c.warp(3 * 86400 + 60);
+  assert.ok((await w.c.send(w.buyback, call('burn(address,uint256)', L.coin, 0), 0n, at(EVE))).ok, 'open to anyone after 3 days');
   console.log(`    holder share ${Number(potBefore) / 1e18} ETH bought back and burned, gas ${r.gas}`);
 });
 

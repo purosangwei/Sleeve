@@ -42,7 +42,7 @@ const [payC, getC] = buy ? [key.currency0, coin] : [coin, key.currency0];
 const settle = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [payC, amountIn]);
 const take = encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [getC, 0n]);
 const input = encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], ['0x060c0f', [swap, settle, take]]);
-const r = await send({ address: router, abi: ur, functionName: 'execute', args: ['0x10', [input], BigInt(Math.floor(Date.now() / 1000) + 600)], value: buy ? amountIn : 0n, gas: 600000n });
+const r = await send({ address: router, abi: ur, functionName: 'execute', args: ['0x10', [input], BigInt(Math.floor(Date.now() / 1000) + 600)], value: buy ? amountIn : 0n });   // gas estimated: crossing sell-range steps can need 600k+
 
 const ethAfter = await pub.getBalance({ address: account.address });
 const coinAfter = await pub.readContract({ address: coin, abi: erc20, functionName: 'balanceOf', args: [account.address] });

@@ -15,6 +15,7 @@ const MIN = parseEther(env.MIN_ETH || '0.01'), EVERY = Number(env.EVERY_MIN || 3
 const pad = parseAbi(['function coinCount() view returns (uint256)', 'function coins(uint256) view returns (address)',
   'function pending(address) view returns (uint256)', 'function distribute(address)']);
 const fees = parseAbi(['function treasuryDue() view returns (uint256)', 'function alarmDue() view returns (uint256)', 'function flush()']);
+const bb = parseAbi(['function pot(address) view returns (uint256)', 'function burn(address coin, uint256 minOut) returns (uint256)']);
 const read = (address, abi, functionName, args = []) => pub.readContract({ address, abi, functionName, args });
 let lastDay = -1;
 
@@ -34,6 +35,15 @@ async function round() {
     const amt = await read(dep.launchpad, pad, 'pending', [coin]);
     if (amt === 0n || (amt < MIN && !dayEnd)) continue;
     console.log(`${coin}: ${formatEther(amt)} ETH`); await send(dep.launchpad, pad, 'distribute', [coin]); moved += amt;
+  }
+  // holder buybacks: burn each pot with a fair minimum (what the burn gets right now, less 1%)
+  if (dep.buyback) for (let i = 0; i < n; i++) {
+    const coin = await read(dep.launchpad, pad, 'coins', [BigInt(i)]);
+    const pot = await read(dep.buyback, bb, 'pot', [coin]);
+    if (pot < parseEther('0.002')) continue;
+    if (DRY) { console.log(`  would burn ${formatEther(pot)} ETH of ${coin}`); continue; }
+    const { result } = await pub.simulateContract({ address: dep.buyback, abi: bb, functionName: 'burn', args: [coin, 0n], account });
+    console.log(`${coin}: buyback ${formatEther(pot)} ETH`); await send(dep.buyback, bb, 'burn', [coin, result * 99n / 100n]);
   }
   const due = (await read(dep.fees, fees, 'treasuryDue')) + (await read(dep.fees, fees, 'alarmDue'));
   if (due >= MIN || (dayEnd && due > 0n)) { console.log(`flush ${formatEther(due)} ETH`); await send(dep.fees, fees, 'flush'); }
