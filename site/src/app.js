@@ -752,15 +752,15 @@ async function drawFees(linked) {
     return `<a class="btn sm" href="${keyLink({ act: 'claim', p: a.platform, h: a.handle })}" target="_blank" rel="noopener">Claim</a>`;
   };
   const avail = Object.keys(PLAT).filter((k) => on[k]);
+  const pair = (label, value, action) => `<div class="gf"><span class="lbl">${label}</span><span class="val">${value}</span></div>
+      <div class="gf"><span class="lbl">&nbsp;</span><span class="row1">${action}</span></div>`;
   box.innerHTML = `<div class="outs" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0">
-      <div class="gf"><span class="lbl">This wallet</span><span class="val">${eth(owed, 5)} <span class="u sm">ETH</span></span></div>
-      ${ladderOwed > 0n ? `<div class="gf"><span class="lbl">Sell range</span><span class="val">${eth(ladderOwed, 5)} <span class="u sm">ETH</span></span></div>
-      <div class="gf"><span class="lbl">&nbsp;</span><span class="row1"><button type="button" class="btn sm" id="ladderWd">Withdraw</button></span></div>` : ''}
-      ${waitSum > 0n ? `<div class="gf"><span class="lbl">Waiting to collect</span><span class="val">~${eth(waitSum, 5)} <span class="u sm">ETH</span></span></div>
-      <div class="gf"><span class="lbl">&nbsp;</span><span class="row1"><button type="button" class="btn sm" id="collect">Collect</button></span></div>` : ''}
-      <div class="gf"><span class="lbl">&nbsp;</span><span class="row1">${owed === 0n ? '<span class="dim small">Nothing owed yet</span>'
+      ${pair('Ready to withdraw', `${eth(owed, 5)} <span class="u sm">ETH</span>`, owed === 0n ? '<span class="dim small">Nothing yet</span>'
         : locked ? `<a class="btn sm" href="${keyLink({ act: 'fees' })}" target="_blank" rel="noopener">Withdraw with key</a>`
-        : '<button type="button" class="btn sm" id="wd">Withdraw</button>'}</span></div></div>
+        : '<button type="button" class="btn sm" id="wd">Withdraw</button>')}
+      ${waitSum > 0n ? pair('Fees to collect', `~${eth(waitSum, 5)} <span class="u sm">ETH</span>`, '<button type="button" class="btn sm" id="collect">Collect</button>') : ''}
+      ${ladderOwed > 0n ? pair('Sell range', `${eth(ladderOwed, 5)} <span class="u sm">ETH</span>`, '<button type="button" class="btn sm" id="ladderWd">Withdraw</button>') : ''}
+    </div>
     <h2 class="lbl" style="margin:56px 0 12px">Accounts</h2>
     <div class="ledger">${rows.length ? rows.map((a) => `<div class="row"><span><span class="dim small">${PLAT[a.platform]}</span><br>${a.platform === 'github' ? '' : '@'}${esc(a.handle)}</span>
       <span class="num">${eth(a.amt, 5)} <span class="dim small">ETH</span></span><span style="min-width:150px;text-align:right">${act(a)}</span></div>`).join('')
