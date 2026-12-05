@@ -18,8 +18,10 @@ Open `key.html` in your browser → Make key → Download backup. Put the backup
 
 ## 3. Fill in `.env`
 
-- `DEPLOYER_KEY`: a wallet with a little ETH for gas (Sepolia ETH for the test).
+- `DEPLOYER_KEY`: a wallet with ETH for gas. The deploy is 12 transactions and about 85M gas in all: about 0.025 ETH at 0.3 gwei, about 0.17 ETH at 2 gwei. Deploy when gas is low.
 - `ATTESTER`: the wallet of the X sign-in service. For now any address of yours.
+- `FLAGSHIP`: the only wallet that can make flagship launches (airdrops and a sell range). It can use it as often as it likes.
+- `KEEPER_KEY` (or just `KEEPER`, its address): a small hot wallet with gas money only. It passes fees on and is the only wallet that burns holder buybacks (with a fair minimum). Anyone can burn a pot that has gone 3 days without one.
 - `CHAIN`: `sepolia` for testing, `mainnet` later.
 
 ## 4. Deploy
@@ -53,7 +55,12 @@ node keeper.mjs --once    # one round: pass fees on, push vault and bounty share
 node keeper.mjs           # keeps running every 30 minutes
 ```
 
-Use a separate small wallet for `KEEPER_KEY`.
+Use a separate small wallet for `KEEPER_KEY`. On mainnet keep it running (a small server or the GodLauncher box), and give it a private RPC (`RPC_URL=https://rpc.flashbots.net`) so its buyback burns aren't front-run.
+
+## 7. After the mainnet deploy
+
+- Call `lockLaunchers()` on the fee contract from the deployer wallet once no more launchpads will be added (the stock-pair one, later). Until then the deployer can add one; say so openly.
+- Tell Claude the addresses. Verification on Sourcify needs no key, and the site's mainnet config gets filled in.
 
 ## Notes
 
