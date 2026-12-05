@@ -984,10 +984,6 @@ async function pageFlagship() {
         ladderSteps: BigInt(s.lad ? s.steps : 0), ladderTo: s.lad ? getAddress(ladTo) : ZERO };
       note('Confirm in your wallet…');
       const { request } = await pub.simulateContract({ address: NET.launchpad, abi: [...FLAG, ...LP], functionName: 'launchFlagship', args: [p, pl], value: buy, account: me });
-      // Ethereum refuses any transaction over 2^24 gas (EIP-7825). Check before the wallet sends a launch that can't land.
-      const gas = await pub.estimateContractGas({ address: NET.launchpad, abi: [...FLAG, ...LP], functionName: 'launchFlagship', args: [p, pl], value: buy, account: me });
-      if (gas > 16_000_000n) throw new Error(`This plan needs ${(Number(gas) / 1e6).toFixed(1)}M gas and Ethereum takes at most 16.7M per transaction. Use fewer ladder steps (about 360k each) or airdrops (about 120k each).`);
-      request.gas = gas * 105n / 100n > 16_777_216n ? 16_777_216n : gas * 105n / 100n;
       const hash = await wallet.writeContract({ ...request, account: me, chain });
       note('Launching…');
       const rc = await pub.waitForTransactionReceipt({ hash });

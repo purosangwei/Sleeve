@@ -59,11 +59,10 @@ const p = { name: plan.name, symbol: plan.symbol, creatorBps: plan.creatorFeePct
   vaultPubSeed: '0x' + '0'.repeat(64), vaultRoot: '0x' + '0'.repeat(64), startTick: start, maxLaunchFee: 0n, uri: plan.uri || '' };
 const pl = { to, amounts, ladderCoins, ladderLower: lower, ladderUpper: upper, ladderSteps: BigInt(plan.ladder.steps), ladderTo: plan.ladder.to };
 const { request } = await pub.simulateContract({ address: dep.launchpad, abi, functionName: 'launchFlagship', args: [p, pl], account });
-// Ethereum refuses any transaction over 2^24 gas (EIP-7825): stop here rather than send a launch that can't land.
+// Gas, for the record. (On mainnet today about 4M with 22 airdrops and 20 steps. After Glamsterdam, new state is
+// metered as its own gas dimension, so a bigger number then is expected and isn't limited by the 2^24 cap.)
 const gas = await pub.estimateContractGas({ address: dep.launchpad, abi, functionName: 'launchFlagship', args: [p, pl], account });
-console.log(`  gas ${(Number(gas) / 1e6).toFixed(2)}M of the 16.78M per-transaction limit`);
-if (gas > 16_000_000n) throw new Error('Too big for one transaction. Use fewer ladder steps (about 360k gas each) or airdrops (about 120k each).');
-request.gas = gas * 105n / 100n > 16_777_216n ? 16_777_216n : gas * 105n / 100n;
+console.log(`  gas ${(Number(gas) / 1e6).toFixed(2)}M`);
 const hash = await wallet.writeContract(request);
 const rc = await pub.waitForTransactionReceipt({ hash });
 if (rc.status !== 'success') throw new Error(`Launch failed: ${net.explorer}/tx/${hash}`);
