@@ -671,7 +671,25 @@ const FEEV = parseAbi([
   'function owedToWallet(address) view returns (uint256)', 'function owedToHandle(bytes32) view returns (uint256)',
   'function boundTo(bytes32) view returns (address)', 'function boundBatch(bytes32) view returns (uint256)', 'function batchCount() view returns (uint256)',
   'function withdraw(address to)', 'function bind(bytes32 handle, address wallet, uint256 batch, bytes32[] path)',
+  'function coins(address) view returns (bool registered, uint16 creatorBps, address creator, bytes32 handle, address launcher)',
 ]);
+const LPF = parseAbi(['function coinCount() view returns (uint256)', 'function coins(uint256) view returns (address)', 'function pending(address) view returns (uint256)', 'function distribute(address)']);
+// coins whose creator fees (or launcher share) come to this wallet, with fees still waiting in the launchpad
+async function waitingFor(addr) {
+  const n = Number(await pub.readContract({ address: NET.launchpad, abi: LPF, functionName: 'coinCount' }));
+  const ids = Array.from({ length: Math.min(n, 300) }, (_, i) => BigInt(n - 1 - i));
+  const list = await Promise.all(ids.map((i) => pub.readContract({ address: NET.launchpad, abi: LPF, functionName: 'coins', args: [i] })));
+  const out = [];
+  await Promise.all(list.map(async (c) => {
+    const [reg, bps, creator, , launcher] = await pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'coins', args: [c] });
+    if (!reg || !(getAddress(creator) === addr || getAddress(launcher) === addr)) return;
+    const pend = await pub.readContract({ address: NET.launchpad, abi: LPF, functionName: 'pending', args: [c] });
+    if (pend === 0n) return;
+    const share = pend * BigInt(bps) / BigInt(100 + 30 + bps);           // creator part of the waiting fees
+    out.push({ coin: c, amt: getAddress(creator) === addr ? share * 95n / 100n : share * 5n / 100n });
+  }));
+  return out;
+}
 const REGV = parseAbi(['function isLocked(address) view returns (bool)', 'function isRegistered(address) view returns (bool)']);
 const PLAT = { x: 'X', github: 'GitHub', tiktok: 'TikTok' };
 const handleHash = (pf, h) => keccak256(toHex(pf === 'x' ? h : `${pf}:${h}`));
@@ -706,6 +724,8 @@ async function pageFees(q) {
 }
 async function drawFees(linked) {
   const box = $('#fwrap'); if (!box) return;
+  const waiting = await waitingFor(me).catch(() => []);
+  const waitSum = waiting.reduce((a, w) => a + w.amt, 0n);
   const [owed, locked, registered, allBatches, on] = await Promise.all([
     pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'owedToWallet', args: [me] }),
     pub.readContract({ address: NET.registry, abi: REGV, functionName: 'isLocked', args: [me] }),
@@ -732,6 +752,8 @@ async function drawFees(linked) {
   const avail = Object.keys(PLAT).filter((k) => on[k]);
   box.innerHTML = `<div class="outs" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0">
       <div class="gf"><span class="lbl">This wallet</span><span class="val">${eth(owed, 5)} <span class="u sm">ETH</span></span></div>
+      ${waitSum > 0n ? `<div class="gf"><span class="lbl">Waiting to collect</span><span class="val">~${eth(waitSum, 5)} <span class="u sm">ETH</span></span></div>
+      <div class="gf"><span class="lbl">&nbsp;</span><span class="row1"><button type="button" class="btn sm" id="collect">Collect</button></span></div>` : ''}
       <div class="gf"><span class="lbl">&nbsp;</span><span class="row1">${owed === 0n ? '<span class="dim small">Nothing owed yet</span>'
         : locked ? `<a class="btn sm" href="${keyLink({ act: 'fees' })}" target="_blank" rel="noopener">Withdraw with key</a>`
         : '<button type="button" class="btn sm" id="wd">Withdraw</button>'}</span></div></div>
@@ -759,6 +781,13 @@ async function drawFees(linked) {
         .catch((x) => { st(x.message, 'bad'); $('#signIn').disabled = false; });
     };
   }
+  $('#collect')?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try {
+      for (const w of waiting) { st(`Confirm in your wallet (${waiting.indexOf(w) + 1} of ${waiting.length})…`); await send({ address: NET.launchpad, abi: LPF, functionName: 'distribute', args: [w.coin] }); }
+      st('Collected. Now withdraw it to your wallet.', 'good'); drawFees();
+    } catch (x) { st(errText(x), 'bad'); e.target.disabled = false; }
+  });
   $('#wd')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
     try { st('Confirm in your wallet…'); await send({ address: NET.fees, abi: FEEV, functionName: 'withdraw', args: [me] }); st('Sent to your wallet.', 'good'); drawFees(); }
