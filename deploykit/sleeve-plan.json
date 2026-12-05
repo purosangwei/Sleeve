@@ -1,0 +1,127 @@
+{
+ "name": "Sleeve",
+ "symbol": "SLEEVE",
+ "uri": "",
+ "startEth": 3,
+ "creatorFeePct": 2,
+ "creator": "0x1cf4Af2510e3998935EE7Fe476554EeEF560C675",
+ "ladder": {
+  "pct": 20,
+  "fromUsd": 30000,
+  "toUsd": 400000,
+  "steps": 20,
+  "to": "0x1cf4Af2510e3998935EE7Fe476554EeEF560C675"
+ },
+ "airdrops": [
+  {
+   "to": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+   "note": "vitalik.eth",
+   "raw": "20000000000000000000000000"
+  },
+  {
+   "to": "0x1cf4Af2510e3998935EE7Fe476554EeEF560C675",
+   "note": "Puro",
+   "raw": "19293840538977901705763689"
+  },
+  {
+   "to": "0xde0B295669a9FD93d5F28D9Ec85E40f4cb697BAe",
+   "note": "Ethereum Foundation (EthDev)",
+   "raw": "15000000000000000000000000"
+  },
+  {
+   "to": "0x021Bb5ac6Fda9B6DEc56FB28186ab965ef44305F",
+   "note": "wallet 1",
+   "raw": "17546783990541856484098048"
+  },
+  {
+   "to": "0x6915148958d42Fb80a068Aea9F21373b72A5f714",
+   "note": "wallet 2",
+   "raw": "17301541749296379834925056"
+  },
+  {
+   "to": "0x0571b276fB75d2EA821c03c1768A38452C830600",
+   "note": "wallet 3",
+   "raw": "16966516586875459496574976"
+  },
+  {
+   "to": "0x883B06e6A9d495b11ce4d1A5b5cC4761C1ba7888",
+   "note": "wallet 4",
+   "raw": "15082044842908875338285056"
+  },
+  {
+   "to": "0x804E635d7e64f443d1b88Da06d760344C6960c3b",
+   "note": "wallet 5",
+   "raw": "13863288447900529257873408"
+  },
+  {
+   "to": "0xCbf438311059AAABe91dCdCFE1414c12462e353C",
+   "note": "wallet 6",
+   "raw": "13223449545167763648020480"
+  },
+  {
+   "to": "0xF5847180d729f996b60dF20ca4eE0cC9A976d41b",
+   "note": "wallet 7",
+   "raw": "12448122633472711206109184"
+  },
+  {
+   "to": "0xf2D08154215295e99e134b637083C4112C56566f",
+   "note": "wallet 8",
+   "raw": "12340076039493813790572544"
+  },
+  {
+   "to": "0x5a50D55D0487E0BdD338A356ba573cE458e69fF2",
+   "note": "wallet 9",
+   "raw": "12124939464229200844554240"
+  },
+  {
+   "to": "0x2AD37080A163F018c48D7e1fE1Af679dc48da47C",
+   "note": "wallet 10",
+   "raw": "10030941162742550705995776"
+  },
+  {
+   "to": "0x68b69b14eA71E0798C205bca2A46B461E5d11f35",
+   "note": "wallet 11",
+   "raw": "9730933956067579666628608"
+  },
+  {
+   "to": "0x6a5990A72A91d9437BA42d48A7591806Fd55d78B",
+   "note": "wallet 12",
+   "raw": "9093625935122801616748544"
+  },
+  {
+   "to": "0x14cCb78A89E017d79dbDCAb3E52fB877B55C008A",
+   "note": "wallet 13",
+   "raw": "8633637979324462623883264"
+  },
+  {
+   "to": "0x6539d265f429Ee25Ac36e38BBde9B3BC534D9911",
+   "note": "wallet 14",
+   "raw": "8610669915887167856443392"
+  },
+  {
+   "to": "0x6e6948baC09E975ED2A7C000682B465AfB6e9DfE",
+   "note": "wallet 15",
+   "raw": "8003427750968847629287424"
+  },
+  {
+   "to": "0x5d965947cB25B6De644c95EEDcb889A4329F9E75",
+   "note": "wallet 16",
+   "raw": "10649853433849290648849918"
+  },
+  {
+   "to": "0xFE98771C0D349DD1c0893Ed9a8bc0bB6435Cc889",
+   "note": "wallet 17",
+   "raw": "11552007359045837277162218"
+  },
+  {
+   "to": "0x4f60D63d58071fA2f616c4Fba8C2F0DDA467CC26",
+   "note": "wallet 18",
+   "raw": "13715946755654009802903341"
+  },
+  {
+   "to": "0x24eA599BA71BFA9bD8B09Ea4E6745796e6572A54",
+   "note": "wallet 19",
+   "raw": "9082192451450862271084523"
+  }
+ ]
+}

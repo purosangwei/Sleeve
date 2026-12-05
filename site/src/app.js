@@ -902,7 +902,7 @@ async function pageFlagship() {
       <h2 class="sub c6">Sell range</h2>
       <label class="gf c2"><span class="lbl">Of supply</span><span class="row1"><input class="val hug" id="lPct" inputmode="decimal" value="20"><span class="u sm">%</span></span></label>
       <label class="gf c2"><span class="lbl">From</span><span class="row1"><span class="u sm">$</span><input class="val hug" id="lFrom" inputmode="decimal" value="30000"></span></label>
-      <label class="gf c2"><span class="lbl">To</span><span class="row1"><span class="u sm">$</span><input class="val hug" id="lTo" inputmode="decimal" value="500000"></span></label>
+      <label class="gf c2"><span class="lbl">To</span><span class="row1"><span class="u sm">$</span><input class="val hug" id="lTo" inputmode="decimal" value="400000"></span></label>
       <label class="gf c2"><span class="lbl">Steps</span><input class="val hug" id="lSteps" inputmode="numeric" value="20"></label>
       <label class="gf c4"><span class="lbl">ETH goes to</span><input class="val sm" id="lWho" placeholder="0x…"></label>
       <h2 class="sub c6">Airdrops</h2>
