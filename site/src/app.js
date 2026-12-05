@@ -742,7 +742,7 @@ async function drawFees(linked) {
     ${avail.length ? `<div class="grid" style="margin-top:40px">
       <div class="gf c6" role="group" aria-labelledby="apL"><span class="lbl" id="apL">Link an account</span><span class="row1 tg" id="ap">
         ${avail.map((k, i) => `<button type="button" class="val sm" data-v="${k}" aria-pressed="${i === 0}">${PLAT[k]}</button>`).join('')}</span>
-        <span class="hint">Sign in once. Fees sent to that account come to this wallet.</span></div>
+        <span class="hint">Sign in once. Fees sent to that account come to this wallet. The link is public onchain.</span></div>
       <label class="gf c6" id="repoBox" hidden><span class="lbl">Repo</span><input class="val sm" id="repo" placeholder="owner/repo, or leave empty for your user" spellcheck="false"></label></div>
       <div class="acts" style="margin-top:20px"><button type="button" class="btn" id="signIn">Sign in with ${PLAT[avail[0]]}</button></div>`
       : '<p class="dim small" style="margin-top:40px">Account sign-in opens soon. Fees for accounts are kept safe until then.</p>'}
@@ -753,7 +753,10 @@ async function drawFees(linked) {
     $('#ap').addEventListener('pick', (e) => { $('#signIn').textContent = 'Sign in with ' + PLAT[e.detail]; $('#repoBox').hidden = e.detail !== 'github'; });
     $('#signIn').onclick = () => {
       const pf = picked($('#ap')), repo = pf === 'github' ? $('#repo').value.trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/+$/, '').toLowerCase() : '';
-      location.href = `/auth/${pf}/start?` + new URLSearchParams({ wallet: me, ...(repo.includes('/') ? { repo } : {}) });
+      $('#signIn').disabled = true;
+      fetch(`/auth/${pf}/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ wallet: me, ...(repo.includes('/') ? { repo } : {}) }) })
+        .then((r) => r.json()).then((j) => { if (!j.url) throw new Error(j.error || 'Sign-in failed'); location.href = j.url; })
+        .catch((x) => { st(x.message, 'bad'); $('#signIn').disabled = false; });
     };
   }
   $('#wd')?.addEventListener('click', async (e) => {
@@ -981,6 +984,10 @@ async function pageFlagship() {
         ladderSteps: BigInt(s.lad ? s.steps : 0), ladderTo: s.lad ? getAddress(ladTo) : ZERO };
       note('Confirm in your wallet…');
       const { request } = await pub.simulateContract({ address: NET.launchpad, abi: [...FLAG, ...LP], functionName: 'launchFlagship', args: [p, pl], value: buy, account: me });
+      // Ethereum refuses any transaction over 2^24 gas (EIP-7825). Check before the wallet sends a launch that can't land.
+      const gas = await pub.estimateContractGas({ address: NET.launchpad, abi: [...FLAG, ...LP], functionName: 'launchFlagship', args: [p, pl], value: buy, account: me });
+      if (gas > 16_000_000n) throw new Error(`This plan needs ${(Number(gas) / 1e6).toFixed(1)}M gas and Ethereum takes at most 16.7M per transaction. Use fewer ladder steps (about 360k each) or airdrops (about 120k each).`);
+      request.gas = gas * 105n / 100n > 16_777_216n ? 16_777_216n : gas * 105n / 100n;
       const hash = await wallet.writeContract({ ...request, account: me, chain });
       note('Launching…');
       const rc = await pub.waitForTransactionReceipt({ hash });

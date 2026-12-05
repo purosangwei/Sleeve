@@ -1,7 +1,11 @@
 // Sleeve attester: turns account sign-ins on the site (X, GitHub, TikTok) into on-chain links.
 // Every round it collects new sign-ins from the site, puts them in one Merkle tree, signs the root with the attester's
-// hash-based key and posts it to SleeveFees. People then link and claim from the site. The key moves to a fresh one by
-// itself when it runs low, so this can run for years.
+// hash-based key, posts it to SleeveFees and links each account at once (so an older link can't be slipped in first).
+// People then claim from the site. The key moves to a fresh one by itself when it runs low, so this runs for years.
+//
+// What it refuses: a sign-in without the site's seal (so records added straight to Pinata do nothing), and an account
+// that was linked before by a different underlying account (a handle someone gave up and someone else took). Those are
+// marked "held" for a person to check; the old link stays in place.
 //
 //   node attester.mjs --new      make a secret for ATTEST_SEED (do this once, keep it safe, never share it)
 //   node attester.mjs --setup    register the attester's hash key (sent from ATTESTER_KEY, the ATTESTER wallet, once)
@@ -11,6 +15,7 @@
 // .env: ATTEST_SEED, SITE_URL (the site, https://…), ATTEST_TOKEN (same as on the site), KEEPER_KEY (pays gas),
 //       ATTESTER_KEY only for --setup.
 import crypto from 'node:crypto';
+import { seal } from './attest-seal.mjs';
 import { parseAbi, keccak256, encodeAbiParameters, encodePacked, toHex, hexToBytes, concat, getAddress } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { env, clients, deployments } from './common.mjs';
@@ -40,6 +45,7 @@ const FEES = parseAbi([
   'function registry() view returns (address)', 'function attester() view returns (address)', 'function batchCount() view returns (uint256)',
   'function batchAction(bytes32 root, uint256 index) pure returns (bytes32)',
   'function postBatch(bytes32 root, uint256 leaf, bytes32[67] sig, bytes32[8] proof)',
+  'function bind(bytes32 handle, address wallet, uint256 batch, bytes32[] path)',
 ]);
 const read = (address, abi, functionName, args = []) => pub.readContract({ address, abi, functionName, args });
 
@@ -68,14 +74,15 @@ async function send(address, abi, functionName, args) {
 export const handleHash = (platform, handle) => keccak256(toHex(platform === 'x' ? handle : `${platform}:${handle}`));
 const leafOf = (p) => keccak256(keccak256(encodeAbiParameters([{ type: 'bytes32' }, { type: 'address' }], [handleHash(p.platform, p.handle), getAddress(p.wallet)])));
 const pair = (a, b) => keccak256(concat(a < b ? [a, b] : [b, a]));
-function rootOf(pairs) {
-  let level = pairs.map(leafOf);
+function tree(pairs, i = -1) {
+  let level = pairs.map(leafOf); const path = [];
   while (level.length > 1) {
+    if (i >= 0 && (i ^ 1) < level.length) path.push(level[i ^ 1]);
     const next = [];
-    for (let i = 0; i < level.length; i += 2) next.push(i + 1 < level.length ? pair(level[i], level[i + 1]) : level[i]);
-    level = next;
+    for (let j = 0; j < level.length; j += 2) next.push(j + 1 < level.length ? pair(level[j], level[j + 1]) : level[j]);
+    level = next; i >>= 1;
   }
-  return level[0];
+  return { root: level[0], path };
 }
 
 // ---------- setup ----------
@@ -124,11 +131,23 @@ async function site(path, init = {}) {
 
 async function round() {
   const rows = await site('/api/attest/pending');
-  if (!rows.length) return console.log(`${new Date().toISOString()} no new sign-ins`);
-  // the latest sign-in for each account wins
-  const latest = new Map();
-  for (const r of rows) latest.set(`${r.platform}:${r.handle}`, { platform: r.platform, handle: r.handle, wallet: getAddress(r.wallet) });
-  const pairs = [...latest.values()], root = rootOf(pairs);
+  const good = rows.filter((r) => r.uid && r.mac === seal(r, TOKEN));
+  if (good.length < rows.length) console.log(`  ignored ${rows.length - good.length} sign-in(s) without the site's seal`);
+  if (!good.length) return console.log(`${new Date().toISOString()} no new sign-ins`);
+  // who each account was last linked as, by the platform's own account id
+  const before = new Map();
+  for (const b of await (await fetch(SITE + '/api/attest/batches')).json()) for (const p of b.pairs) before.set(`${p.platform}:${p.handle}`, p.uid);
+  const latest = new Map(), held = [];
+  for (const r of good) {
+    const k = `${r.platform}:${r.handle}`, was = before.get(k);
+    const prev = latest.get(k)?.uid;
+    if (prev && prev !== r.uid) { held.push(r.id); console.log(`  held ${k}: two different accounts signed in as it`); continue; }
+    if (was && was !== r.uid) { held.push(r.id); console.log(`  held ${k}: now a different account (${was} -> ${r.uid}), check by hand`); continue; }
+    latest.set(k, { platform: r.platform, handle: r.handle, wallet: getAddress(r.wallet), uid: r.uid });   // the latest sign-in wins
+  }
+  const pairs = [...latest.values()];
+  if (!pairs.length) { if (!DRY) await site('/api/attest/done', { method: 'POST', body: JSON.stringify({ held }) }); return; }
+  const { root } = tree(pairs);
   const index = Number(await read(dep.fees, FEES, 'batchCount'));
   console.log(`Batch ${index}: ${pairs.length} account${pairs.length === 1 ? '' : 's'}, root ${root}`);
   if (DRY) { for (const p of pairs) console.log(`  ${p.platform} ${p.handle} -> ${p.wallet}`); return; }
@@ -136,7 +155,12 @@ async function round() {
   const action = await read(dep.fees, FEES, 'batchAction', [root, BigInt(index)]);
   const s = await signFor(dep.fees, action);
   const tx = await send(dep.fees, FEES, 'postBatch', [root, BigInt(s.leaf), s.sig, s.proof]);
-  await site('/api/attest/done', { method: 'POST', body: JSON.stringify({ ids: rows.map((r) => r.id), batch: { index, root, tx, pairs } }) });
+  const ids = good.filter((r) => !held.includes(r.id)).map((r) => r.id);
+  await site('/api/attest/done', { method: 'POST', body: JSON.stringify({ ids, held, batch: { index, root, tx, pairs } }) });
+  for (const [i, p] of pairs.entries()) {
+    await send(dep.fees, FEES, 'bind', [handleHash(p.platform, p.handle), p.wallet, BigInt(index), tree(pairs, i).path])
+      .catch((e) => console.log(`  bind ${p.platform}:${p.handle} failed (they can link it on the site): ${e.shortMessage || e.message}`));
+  }
   console.log(`${new Date().toISOString()} batch ${index} posted`);
 }
 

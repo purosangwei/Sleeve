@@ -66,8 +66,10 @@ People sign in on the site's Fees page; the attester posts those sign-ins on-cha
    Each app's return address is `https://<site>/auth/<x|github|tiktok>/callback`. A platform shows on the Fees page once its two values are set.
 2. Here: `node attester.mjs --new` and put the line it prints in `.env`. Keep `ATTEST_SEED` as safe as the vault key.
 3. `ATTESTER_KEY=<the ATTESTER wallet's key> node attester.mjs --setup` once, to register its hash key.
-4. Keep `node attester.mjs` running next to the keeper (uses `KEEPER_KEY` for gas, one batch an hour at most, about 75k gas each).
+4. Keep `node attester.mjs` running next to the keeper (uses `KEEPER_KEY` for gas: about 515k per batch plus 245k per account it links).
    It moves to a fresh hash key by itself every 255 batches.
+5. Accounts it holds (a handle now owned by a different underlying account) show as "held" in the log and in Pinata. Check them by hand;
+   the old link stays until you decide. To let one through, set its status back to "pending" in Pinata after checking.
 
 ## 8. After the mainnet deploy
 

@@ -339,7 +339,7 @@ $('goBtn').onclick = async () => {
       app = n.registry;
       action = await ethCall(app, data('rotateAction(bytes32,bytes32)', fresh.pubSeed, fresh.root));
       call = (s) => data('rotate(address,bytes32,bytes32,uint256,bytes32[67],bytes32[8])', holder, fresh.pubSeed, fresh.root, leaf, s.sig.map(hex), s.proof.map(hex));
-      after = () => { fileObj = { ...fileObj, root: fresh.root }; return 'Swapped. Use the new backup from now on.'; };
+      after = () => { fileObj = null; $('file').value = ''; $('pw').value = ''; return 'Swapped. Load the new backup to use it; the old one no longer works.'; };
     } else if (act === 'claim') {
       if (!n.fees) throw new Error('Fees aren\'t live yet.'); app = n.fees;
       const hh = handleHash(), bound = '0x' + (await ethCall(app, data('boundTo(bytes32)', hh))).slice(26);

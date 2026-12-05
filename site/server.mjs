@@ -59,7 +59,7 @@ async function pin(blob, name) {
 }
 
 async function handlePin(req, res) {
-  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim(); // the last hop is added by Render; earlier ones can be faked
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!JWT) return send(503, { error: 'Image uploads are switched off right now.' });
   if (limited(ip)) return send(429, { error: 'Too many uploads. Try again in a while.' });
