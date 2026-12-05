@@ -7,6 +7,8 @@ export const NETS = {
     launchpad: '0xd819B5f61aa7c122891C3c96ED5B571255AC20CC',
     alarm: '0x3B815b55E761d702de9572CBDCC087d616eeEb6D',
     buyback: '0xa64FFDc5De84095B92fC16b71816567B7999a53B',
+    fees: '0x494618af8A54DdaCd31DE982e768D306d6d191ba',
+    registry: '0x61424e4B2C82719B1c990654c0f8bB7c7D4312Ef',
     fromBlock: 12275337n,
     router: '0x3A9D48AB9751398BbFa63ad67599Bb04e4BdF98b',
     quoter: '0x61B3f2011A92d183C7dbaDBdA940a7555Ccf9227',
@@ -19,6 +21,8 @@ export const NETS = {
     launchpad: null, // set after the mainnet deploy
     alarm: null,
     buyback: null,
+    fees: null,
+    registry: null,
     fromBlock: 0n,
     router: '0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af',
     quoter: '0x52F0E24D1c21C8A0cB1e5a5dD6198556BD9E1203',

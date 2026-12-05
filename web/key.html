@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-WwInCPNdYzBcrMBIQ/Chd1A2E6+ltmjd7gizKDfr4hw='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vZII7XA/566hsqIPyFgWWd+7ZB1TBZs3Gxe3VHuPEXU='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sleeve · Backup key</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1482,7 +1482,7 @@ function sign(seed, key, leaf, digest) {
 
 
 // ---------- config: filled in from deployments after Sleeve is live ----------
-const NETS = {"0x1":{"name":"Ethereum","registry":null,"fees":null},"0xaa36a7":{"name":"Sepolia","registry":null,"fees":null}};
+const NETS = {"0x1":{"name":"Ethereum","registry":null,"fees":null},"0xaa36a7":{"name":"Sepolia","registry":"0x61424e4B2C82719B1c990654c0f8bB7c7D4312Ef","fees":"0x494618af8A54DdaCd31DE982e768D306d6d191ba"}};
 const q = new URLSearchParams(location.search);
 
 // ---------- helpers ----------

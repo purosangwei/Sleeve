@@ -133,7 +133,20 @@ details p{margin:10px 0 0;max-width:600px}
           <button type="button" class="gf-val" data-v="sell" aria-pressed="true">Sell</button>
           <button type="button" class="gf-val" data-v="send" aria-pressed="false">Send</button>
           <button type="button" class="gf-val" data-v="fees" aria-pressed="false">Withdraw fees</button>
+          <button type="button" class="gf-val" data-v="claim" aria-pressed="false">Claim account fees</button>
+          <button type="button" class="gf-val" data-v="rotate" aria-pressed="false">Swap key</button>
         </span></div>
+      <div class="gf-cell c2" data-for="claim" role="group" aria-labelledby="pfLbl"><span class="gf-lbl" id="pfLbl">Account</span>
+        <span class="gf-row gf-tog" id="pfTog">
+          <button type="button" class="gf-val" data-v="x" aria-pressed="true">X</button>
+          <button type="button" class="gf-val" data-v="github" aria-pressed="false">GitHub</button>
+          <button type="button" class="gf-val" data-v="tiktok" aria-pressed="false">TikTok</button>
+        </span></div>
+      <label class="gf-cell c4" data-for="claim"><span class="gf-lbl">Handle</span><input class="gf-val mono" id="handle" placeholder="name" spellcheck="false" autocapitalize="off">
+        <span class="gf-hint" id="claimOut">Linked to this key's wallet on the Fees page.</span></label>
+      <label class="gf-cell c3" data-for="rotate"><span class="gf-lbl">New password</span><input class="gf-val" id="npw1" type="password" autocomplete="new-password" placeholder="12 characters or more"></label>
+      <label class="gf-cell c3" data-for="rotate"><span class="gf-lbl">Again</span><input class="gf-val" id="npw2" type="password" autocomplete="new-password">
+        <span class="gf-hint">The new backup downloads before anything is sent. Keep it; the old one stops working.</span></label>
       <label class="gf-cell c6" data-for="sell send"><span class="gf-lbl">Coin</span><input class="gf-val mono" id="coin" placeholder="0x…" spellcheck="false"></label>
       <label class="gf-cell c3" data-for="sell send"><span class="gf-lbl">Amount</span>
         <span class="gf-row"><input class="gf-val hug" id="amount" inputmode="decimal" placeholder="0"><span class="gf-u" id="amountUnit">coins</span></span>
@@ -141,7 +154,7 @@ details p{margin:10px 0 0;max-width:600px}
       <label class="gf-cell c3" data-for="sell"><span class="gf-lbl">Least ETH you'll take</span>
         <span class="gf-row"><input class="gf-val hug" id="minOut" inputmode="decimal" placeholder="0"><span class="gf-u">ETH</span></span>
         <span class="gf-hint">The sale fails rather than go lower.</span></label>
-      <label class="gf-cell c6"><span class="gf-lbl">To</span><input class="gf-val mono" id="to" placeholder="0x… a fresh wallet" spellcheck="false">
+      <label class="gf-cell c6" data-for="sell send fees claim"><span class="gf-lbl">To</span><input class="gf-val mono" id="to" placeholder="0x… a fresh wallet" spellcheck="false">
         <span class="gf-hint">Send to a new wallet made after Q-day, not the old one.</span></label>
       <div class="gf-cell out c3"><span class="gf-lbl">Keys left</span><span class="gf-val" id="leftOut">–</span></div>
       <div class="gf-cell out c3"><span class="gf-lbl">Wallet</span><span class="gf-val mono" id="holderOut">–</span></div>
@@ -273,8 +286,20 @@ $('regBtn').onclick = async () => {
 let act = 'sell';
 $('actTog').querySelectorAll('button').forEach((b) => b.onclick = () => {
   act = b.dataset.v; $('actTog').querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b ? 'true' : 'false'));
-  document.querySelectorAll('[data-for]').forEach((c) => (c.style.display = c.dataset.for.split(' ').includes(act) ? '' : 'none'));
+  showFor();
 });
+const showFor = () => document.querySelectorAll('[data-for]').forEach((c) => (c.style.display = c.dataset.for.split(' ').includes(act) ? '' : 'none'));
+showFor();
+let pf = 'x';
+$('pfTog').querySelectorAll('button').forEach((b) => b.onclick = () => { pf = b.dataset.v; $('pfTog').querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b ? 'true' : 'false')); claimInfo(); });
+// same form as the launch page: X as typed, other platforms with a prefix, all lowercase
+const cleanHandle = () => $('handle').value.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/+$/, '').toLowerCase();
+const handleHash = () => { const h = cleanHandle(); if (!h) throw new Error('Enter the account.'); return hex(keccak_256(new TextEncoder().encode(pf === 'x' ? h : `${pf}:${h}`))); };
+async function claimInfo() {
+  try { const n = await net(); if (!n.fees || !cleanHandle()) return; const v = BigInt(await ethCall(n.fees, data('owedToHandle(bytes32)', handleHash())));
+    $('claimOut').textContent = `${fromWei(v)} ETH to claim`; } catch {}
+}
+$('handle').onchange = claimInfo;
 let fileObj = null;
 $('file').onchange = async () => { fileObj = JSON.parse(await $('file').files[0].text()); $('holderOut').textContent = fileObj.holder ? fileObj.holder.slice(0, 6) + '…' + fileObj.holder.slice(-4) : 'Not in file'; refresh(); };
 $('coin').onchange = refresh;
@@ -297,15 +322,32 @@ $('goBtn').onclick = async () => {
     if (!fileObj) throw new Error('Pick your backup file.');
     const secret = await open(fileObj, $('pw').value), holder = fileObj.holder;
     if (!holder) throw new Error('This backup was saved before it was registered. Register first, then use the newer file.');
-    const n = await net(), to = $('to').value.trim(); if (!isAddr(to)) throw new Error('Enter the wallet to send to.');
+    const n = await net(), to = $('to').value.trim(); if (act !== 'rotate' && !isAddr(to)) throw new Error('Enter the wallet to send to.');
     const k = await ethCall(n.registry, data('keyOf(address)', holder));
     const [pubSeed, root, epoch, nextLeaf] = [0, 1, 2, 3].map((i) => '0x' + k.slice(2 + 64 * i, 66 + 64 * i));
     if (root.toLowerCase() !== secret.root.toLowerCase()) throw new Error('This backup isn\'t the key registered to that wallet.');
-    const leaf = Math.max(Number(BigInt(nextLeaf)), localNext(secret.root));
-    if (leaf >= 255) throw new Error('This key is used up. Swap to a new key first.');
+    let leaf = Math.max(Number(BigInt(nextLeaf)), localNext(secret.root));
+    if (act === 'rotate' ? leaf > 255 : leaf >= 255) throw new Error(act === 'rotate' ? 'This key has no one-time keys left.' : 'This key is used up. Swap to a new key first.');
 
-    let app, action, call;
-    if (act === 'fees') {
+    let app, action, call, after = null;
+    if (act === 'rotate') {
+      const pw = $('npw1').value; if (pw.length < 12 || pw !== $('npw2').value) throw new Error('Enter the new password twice, 12 characters or more.');
+      say(st, 'Making your new key…'); await new Promise((r) => setTimeout(r, 30));
+      const seed = crypto.getRandomValues(new Uint8Array(32)), nk = generateKey(seed, crypto.getRandomValues(new Uint8Array(32)));
+      const fresh = { seed: hex(seed), pubSeed: hex(nk.pubSeed), root: hex(nk.root), holder };
+      download(`sleeve-backup-key-${fresh.root.slice(2, 10)}.json`, await seal(fresh, pw)); // saved before anything is sent
+      app = n.registry;
+      action = await ethCall(app, data('rotateAction(bytes32,bytes32)', fresh.pubSeed, fresh.root));
+      call = (s) => data('rotate(address,bytes32,bytes32,uint256,bytes32[67],bytes32[8])', holder, fresh.pubSeed, fresh.root, leaf, s.sig.map(hex), s.proof.map(hex));
+      after = () => { fileObj = { ...fileObj, root: fresh.root }; return 'Swapped. Use the new backup from now on.'; };
+    } else if (act === 'claim') {
+      if (!n.fees) throw new Error('Fees aren\'t live yet.'); app = n.fees;
+      const hh = handleHash(), bound = '0x' + (await ethCall(app, data('boundTo(bytes32)', hh))).slice(26);
+      if (bound.toLowerCase() !== holder.toLowerCase()) throw new Error('That account isn\'t linked to this key\'s wallet. Link it on the Fees page first.');
+      if (BigInt(await ethCall(app, data('owedToHandle(bytes32)', hh))) === 0n) throw new Error('Nothing to claim for that account.');
+      action = await ethCall(app, data('claimAction(bytes32,address)', hh, to));
+      call = (s) => data('claim(bytes32,address,uint256,bytes32[67],bytes32[8])', hh, to, leaf, s.sig.map(hex), s.proof.map(hex));
+    } else if (act === 'fees') {
       if (!n.fees) throw new Error('Fees aren\'t live yet.'); app = n.fees;
       action = await ethCall(app, data('withdrawAction(address)', to));
       call = (s) => data('qWithdraw(address,address,uint256,bytes32[67],bytes32[8])', holder, to, leaf, s.sig.map(hex), s.proof.map(hex));
@@ -330,11 +372,20 @@ $('goBtn').onclick = async () => {
     markUsed(secret.root, leaf); // before sending: this one-time key is spent whatever happens next
     say(st, 'Confirm in your wallet. Any wallet can send this.');
     const hash = await sendTx(app, call(s));
-    say(st, `Done. ${hash.slice(0, 10)}…`, 'ok'); refresh();
+    say(st, after ? after() : `Done. ${hash.slice(0, 10)}…`, 'ok'); refresh();
   } catch (e) { say(st, e.message || String(e), 'bad'); }
 };
 
 // Building the 256 one-time keys takes a moment; yield to the page now and then so the bar moves.
+// links from the site's Fees page: ?act=claim&p=x&h=name, ?act=fees, ?act=make
+{
+  const a = q.get('act');
+  if (a && a !== 'make') {
+    document.querySelector('.tabs button[data-tab="use"]')?.click();
+    document.querySelector(`#actTog button[data-v="${a}"]`)?.click();
+    if (a === 'claim') { document.querySelector(`#pfTog button[data-v="${q.get('p')}"]`)?.click(); $('handle').value = q.get('h') || ''; }
+  }
+}
 async function generateKeyAsync(seed, pubSeed, onProgress) {
   onProgress(0.05); await new Promise((r) => setTimeout(r, 16));
   const key = generateKey(seed, pubSeed); onProgress(1); return key;

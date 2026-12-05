@@ -1,5 +1,5 @@
 import { createPublicClient, createWalletClient, custom, http, parseAbi, parseEther, formatEther, formatUnits,
-  encodeAbiParameters, keccak256, decodeEventLog, maxUint160, isAddress, getAddress } from 'viem';
+  encodeAbiParameters, keccak256, concat, toHex, decodeEventLog, maxUint160, isAddress, getAddress } from 'viem';
 import { NETS, PERMIT2, START_TICKS, GATEWAY } from './config.js';
 
 // ---------- network ----------
@@ -359,7 +359,7 @@ async function pageLaunch() {
   let t0; $('#tick').addEventListener('input', () => { clearTimeout(t0); t0 = setTimeout(checkTicker, 250); });
   $('#buy').addEventListener('input', (e) => { hug(e.target); render(); });
   $('#mc').addEventListener('pick', render); $('#fee').addEventListener('pick', render);
-  const feeToHints = { me: 'Your connected wallet', wallet: 'Fees build up for this wallet to claim', x: 'Held for this account. They claim in ETH after signing in, which opens soon', holders: 'Buys the coin back and burns it, so every holder owns more of a smaller supply' };
+  const feeToHints = { me: 'Your connected wallet', wallet: 'Fees build up for this wallet to claim', x: 'Held for this account. They claim it on the Fees page after signing in', holders: 'Buys the coin back and burns it, so every holder owns more of a smaller supply' };
   $('#feeTo').addEventListener('pick', (e) => {
     $('#feeAddr').hidden = e.detail !== 'wallet'; $('#feeXw').hidden = e.detail !== 'x';
     $('#feeToHint').textContent = feeToHints[e.detail]; $('#feeToHint').className = 'hint';
@@ -666,12 +666,118 @@ async function tradesFor(info) {
   catch { if ($('#chnote')) $('#chnote').textContent = "Couldn't load trades right now."; }
 }
 
+// ---------- fees: what a wallet and its linked accounts are owed ----------
+const FEEV = parseAbi([
+  'function owedToWallet(address) view returns (uint256)', 'function owedToHandle(bytes32) view returns (uint256)',
+  'function boundTo(bytes32) view returns (address)', 'function boundBatch(bytes32) view returns (uint256)', 'function batchCount() view returns (uint256)',
+  'function withdraw(address to)', 'function bind(bytes32 handle, address wallet, uint256 batch, bytes32[] path)',
+]);
+const REGV = parseAbi(['function isLocked(address) view returns (bool)', 'function isRegistered(address) view returns (bool)']);
+const PLAT = { x: 'X', github: 'GitHub', tiktok: 'TikTok' };
+const handleHash = (pf, h) => keccak256(toHex(pf === 'x' ? h : `${pf}:${h}`));
+// the same tree the attester builds: leaves in batch order, sorted pairs, an odd node moves up as it is
+const leafOf = (p) => keccak256(keccak256(encodeAbiParameters([{ type: 'bytes32' }, { type: 'address' }], [handleHash(p.platform, p.handle), getAddress(p.wallet)])));
+function pathFor(pairs, i) {
+  let level = pairs.map(leafOf); const path = [];
+  while (level.length > 1) {
+    const sib = i ^ 1; if (sib < level.length) path.push(level[sib]);
+    const next = [];
+    for (let j = 0; j < level.length; j += 2) next.push(j + 1 < level.length ? keccak256(concat(level[j] < level[j + 1] ? [level[j], level[j + 1]] : [level[j + 1], level[j]])) : level[j]);
+    level = next; i >>= 1;
+  }
+  return path;
+}
+const keyLink = (q) => './key.html?' + new URLSearchParams(q);
+async function pageFees(q) {
+  view().innerHTML = `<section class="wrap two"><div class="col">
+    <h1 class="ttl">Fees</h1>
+    <p class="lede">Creator fees owed to your wallet and to the accounts you link to it.</p>
+    <div id="fwrap"><button type="button" class="btn" id="fconn">Connect wallet</button></div>
+  </div></section>`;
+  const linked = q.get('linked');
+  if (linked) history.replaceState(null, '', location.pathname + location.search + '#/fees');
+  if (!NET.fees) { $('#fwrap').innerHTML = `<p class="dim">Fees go live with Sleeve on ${NET.name}.</p>`; return; }
+  const go = async () => {
+    try { await connect(); } catch (e) { return alertNote(errText(e)); }
+    await drawFees(linked);
+  };
+  $('#fconn').onclick = go;
+  if (me || linked) go();
+}
+async function drawFees(linked) {
+  const box = $('#fwrap'); if (!box) return;
+  const [owed, locked, registered, allBatches, on] = await Promise.all([
+    pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'owedToWallet', args: [me] }),
+    pub.readContract({ address: NET.registry, abi: REGV, functionName: 'isLocked', args: [me] }),
+    pub.readContract({ address: NET.registry, abi: REGV, functionName: 'isRegistered', args: [me] }),
+    fetch('/api/attest/batches').then((r) => (r.ok ? r.json() : [])).catch(() => []),
+    fetch('/api/attest/platforms').then((r) => (r.ok ? r.json() : {})).catch(() => ({})),
+  ]);
+  // accounts this wallet signed in with: the newest batch that has each one, plus one just signed in
+  const mine = new Map();
+  for (const b of allBatches) b.pairs.forEach((p, i) => { if (getAddress(p.wallet) === me) mine.set(`${p.platform}:${p.handle}`, { ...p, batch: b.index, i, pairs: b.pairs }); });
+  if (linked) { const [pf, ...h] = linked.split(':'); const k = `${pf}:${h.join(':')}`; if (PLAT[pf] && !mine.has(k)) mine.set(k, { platform: pf, handle: h.join(':'), wallet: me, batch: null }); }
+  const rows = await Promise.all([...mine.values()].map(async (a) => {
+    const hh = handleHash(a.platform, a.handle);
+    const [amt, to, bb] = await Promise.all(['owedToHandle', 'boundTo', 'boundBatch'].map((f) => pub.readContract({ address: NET.fees, abi: FEEV, functionName: f, args: [hh] })));
+    return { ...a, hh, amt, to: getAddress(to), bb: Number(bb) };
+  }));
+  const act = (a) => {
+    if (a.batch === null) return '<span class="dim small">Linking in the next batch, within the hour</span>';
+    if (a.to !== me || a.bb < a.batch + 1) return `<button type="button" class="btn sm" data-bind="${a.platform}:${esc(a.handle)}">Link</button>`;
+    if (a.amt === 0n) return '<span class="dim small">Linked</span>';
+    if (!registered) return `<a class="lnk" href="${keyLink({ act: 'make' })}" target="_blank" rel="noopener">Make a key to claim</a>`;
+    return `<a class="btn sm" href="${keyLink({ act: 'claim', p: a.platform, h: a.handle })}" target="_blank" rel="noopener">Claim</a>`;
+  };
+  const avail = Object.keys(PLAT).filter((k) => on[k]);
+  box.innerHTML = `<div class="outs" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0">
+      <div class="gf"><span class="lbl">This wallet</span><span class="val">${eth(owed, 5)} <span class="u sm">ETH</span></span></div>
+      <div class="gf"><span class="lbl">&nbsp;</span><span class="row1">${owed === 0n ? '<span class="dim small">Nothing owed yet</span>'
+        : locked ? `<a class="btn sm" href="${keyLink({ act: 'fees' })}" target="_blank" rel="noopener">Withdraw with key</a>`
+        : '<button type="button" class="btn sm" id="wd">Withdraw</button>'}</span></div></div>
+    <h2 class="lbl" style="margin:56px 0 12px">Accounts</h2>
+    <div class="ledger">${rows.length ? rows.map((a) => `<div class="row"><span><span class="dim small">${PLAT[a.platform]}</span><br>${a.platform === 'github' ? '' : '@'}${esc(a.handle)}</span>
+      <span class="num">${eth(a.amt, 5)} <span class="dim small">ETH</span></span><span style="min-width:150px;text-align:right">${act(a)}</span></div>`).join('')
+      : '<p class="dim small" style="padding:14px 4px">No accounts linked to this wallet.</p>'}</div>
+    ${avail.length ? `<div class="grid" style="margin-top:40px">
+      <div class="gf c6" role="group" aria-labelledby="apL"><span class="lbl" id="apL">Link an account</span><span class="row1 tg" id="ap">
+        ${avail.map((k, i) => `<button type="button" class="val sm" data-v="${k}" aria-pressed="${i === 0}">${PLAT[k]}</button>`).join('')}</span>
+        <span class="hint">Sign in once. Fees sent to that account come to this wallet.</span></div>
+      <label class="gf c6" id="repoBox" hidden><span class="lbl">Repo</span><input class="val sm" id="repo" placeholder="owner/repo, or leave empty for your user" spellcheck="false"></label></div>
+      <div class="acts" style="margin-top:20px"><button type="button" class="btn" id="signIn">Sign in with ${PLAT[avail[0]]}</button></div>`
+      : '<p class="dim small" style="margin-top:40px">Account sign-in opens soon. Fees for accounts are kept safe until then.</p>'}
+    <p class="small" id="fst" aria-live="polite"></p>`;
+  glowCells(box); toggles(box);
+  const st = (t, c = '') => { const e = $('#fst'); e.textContent = t; e.className = 'small ' + c; };
+  if ($('#ap')) {
+    $('#ap').addEventListener('pick', (e) => { $('#signIn').textContent = 'Sign in with ' + PLAT[e.detail]; $('#repoBox').hidden = e.detail !== 'github'; });
+    $('#signIn').onclick = () => {
+      const pf = picked($('#ap')), repo = pf === 'github' ? $('#repo').value.trim().replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/+$/, '').toLowerCase() : '';
+      location.href = `/auth/${pf}/start?` + new URLSearchParams({ wallet: me, ...(repo.includes('/') ? { repo } : {}) });
+    };
+  }
+  $('#wd')?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try { st('Confirm in your wallet…'); await send({ address: NET.fees, abi: FEEV, functionName: 'withdraw', args: [me] }); st('Sent to your wallet.', 'good'); drawFees(); }
+    catch (x) { st(errText(x), 'bad'); e.target.disabled = false; }
+  });
+  box.querySelectorAll('[data-bind]').forEach((b) => b.addEventListener('click', async () => {
+    const a = rows.find((r) => `${r.platform}:${r.handle}` === b.dataset.bind); b.disabled = true;
+    try {
+      st('Confirm in your wallet…');
+      await send({ address: NET.fees, abi: FEEV, functionName: 'bind', args: [a.hh, me, BigInt(a.batch), pathFor(a.pairs, a.i)] });
+      st('Linked.', 'good'); drawFees();
+    } catch (x) { st(errText(x), 'bad'); b.disabled = false; }
+  }));
+}
+
 // ---------- router ----------
 function route() {
   const h = location.hash.replace(/^#/, '') || '/';
   document.querySelectorAll('nav [data-r]').forEach((a) => a.setAttribute('aria-current', h.startsWith(a.dataset.r) && (a.dataset.r !== '/' || h === '/') ? 'page' : 'false'));
   if (h.startsWith('/launch')) return pageLaunch();
   if (h.startsWith('/flagship')) return pageFlagship();
+  if (h.startsWith('/fees')) return pageFees(new URLSearchParams(h.split('?')[1] || ''));
   if (h.startsWith('/coin/')) { const [a, q] = h.slice(6).split('?'); return pageCoin(a, q === 'new'); }
   return pageExplore();
 }

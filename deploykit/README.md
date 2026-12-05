@@ -57,7 +57,19 @@ node keeper.mjs           # keeps running every 30 minutes
 
 Use a separate small wallet for `KEEPER_KEY`. On mainnet keep it running (a small server or the GodLauncher box), and give it a private RPC (`RPC_URL=https://rpc.flashbots.net`) so its buyback burns aren't front-run.
 
-## 7. After the mainnet deploy
+## 7. Account sign-ins (fees sent to X, GitHub and TikTok accounts)
+
+People sign in on the site's Fees page; the attester posts those sign-ins on-chain in batches, then people link and claim there.
+
+1. On the site (Render), set `SITE_URL`, `ATTEST_TOKEN` (any long random string) and the sign-in apps you have:
+   `X_CLIENT_ID`/`X_CLIENT_SECRET`, `GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET`, `TIKTOK_CLIENT_KEY`/`TIKTOK_CLIENT_SECRET`.
+   Each app's return address is `https://<site>/auth/<x|github|tiktok>/callback`. A platform shows on the Fees page once its two values are set.
+2. Here: `node attester.mjs --new` and put the line it prints in `.env`. Keep `ATTEST_SEED` as safe as the vault key.
+3. `ATTESTER_KEY=<the ATTESTER wallet's key> node attester.mjs --setup` once, to register its hash key.
+4. Keep `node attester.mjs` running next to the keeper (uses `KEEPER_KEY` for gas, one batch an hour at most, about 75k gas each).
+   It moves to a fresh hash key by itself every 255 batches.
+
+## 8. After the mainnet deploy
 
 - Call `lockLaunchers()` on the fee contract from the deployer wallet once no more launchpads will be added (the stock-pair one, later). Until then the deployer can add one; say so openly.
 - Tell Claude the addresses. Verification on Sourcify needs no key, and the site's mainnet config gets filled in.

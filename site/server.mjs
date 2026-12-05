@@ -5,6 +5,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { attestRoutes } from './attest.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const PORT = Number(process.env.PORT || 10000);
@@ -92,6 +93,7 @@ async function handlePin(req, res) {
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'POST' && url.pathname === '/api/pin') return void handlePin(req, res);
+  if (url.pathname.startsWith('/auth/') || url.pathname.startsWith('/api/attest/')) { if (attestRoutes(req, res, url)) return; }
   const m = /^\/ipfs\/([A-Za-z0-9]+)$/.exec(url.pathname);
   if (req.method === 'GET' && m && CID.test(m[1])) {
     return void ipfs(m[1]).then((got) => {
