@@ -172,13 +172,14 @@ section.wrap:has(.live){padding-bottom:0}section.wrap:empty{display:none}.two.ti
 .trow>span:not(:first-child){text-align:right}.trow:hover{background:rgba(61,123,255,.07);color:var(--ink)}
 .thead{border-top:0;font-size:12px;color:#7F90B0;padding-bottom:6px}.thead:hover{background:none}
 @media (max-width:720px){.trow{grid-template-columns:.7fr 1fr 1fr 1fr .7fr}}
+.xlink{display:inline-flex;align-items:center;color:var(--dim);transition:color .2s}.xlink:hover{color:var(--ink)}
 </style>
 </head>
 <body>
 <div id="bg" aria-hidden="true"><div class="glow"></div><div class="scan"></div></div>
 <nav aria-label="Main">
   <a class="brand" href="#/"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.2" fill="none" stroke="#3D7BFF" stroke-width="1.2"/><ellipse cx="11" cy="11" rx="9.2" ry="2.4" fill="none" stroke="#3D7BFF" stroke-opacity=".45" stroke-width=".7"/><path d="M13.48 5.68A3.24 3.24 0 1 0 11 11A3.24 3.24 0 1 1 8.52 16.32" fill="none" stroke="#E8F1FF" stroke-width="1.5" stroke-linecap="round"/><circle cx="13.48" cy="5.68" r="1.15" fill="#8FC1FF"/></svg>SLEEVE <span id="netTag"></span></a>
-  <div class="links-top"><a href="#/" data-r="/">Explore</a><a href="#/launch" data-r="/launch">Launch</a><a href="#/fees" data-r="/fees">Fees</a><a href="./key.html" target="_blank" rel="noopener">Backup key</a>
+  <div class="links-top"><a href="#/" data-r="/">Explore</a><a href="#/launch" data-r="/launch">Launch</a><a href="#/fees" data-r="/fees">Fees</a><a href="./key.html" target="_blank" rel="noopener">Backup key</a><a class="xlink" href="https://x.com/sleeveETH" target="_blank" rel="noopener" aria-label="Sleeve on X"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23 22h-6.1l-4.8-6.3L6.6 22H3.5l7.3-8.3L1 2h6.2l4.4 5.8L18.9 2Zm-1.1 18.2h1.7L6.3 3.7H4.5l13.3 16.5Z"/></svg></a>
     <button type="button" class="btn sm" id="wallet">Connect</button></div>
 </nav>
 <main id="view"></main>

@@ -858,7 +858,7 @@ async function pageFlagship() {
       <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="fPic"><span>+</span></span><input type="file" id="fImg" accept="image/png,image/jpeg,image/gif,image/webp"></label>
       <label class="gf c4"><span class="lbl">About</span><textarea class="val sm" id="fAbout" maxlength="280" rows="3"></textarea></label>
       <details class="c6 more"><summary>Links</summary><div class="grid">
-        <label class="gf c2"><span class="lbl">X</span><input class="val sm" id="fx" placeholder="@yourcoin"></label>
+        <label class="gf c2"><span class="lbl">X</span><input class="val sm" id="fx" placeholder="@yourcoin" value="@sleeveETH"></label>
         <label class="gf c2"><span class="lbl">Telegram</span><input class="val sm" id="ftg" placeholder="yourcoin"></label>
         <label class="gf c2"><span class="lbl">Website</span><input class="val sm" id="fweb" placeholder="yourcoin.xyz"></label></div></details>
       <h2 class="sub c6">Sell range</h2>
@@ -934,13 +934,14 @@ async function pageFlagship() {
       if (p.ladder) { $('#lPct').value = p.ladder.pct; $('#lFrom').value = p.ladder.fromUsd; $('#lTo').value = p.ladder.toUsd; $('#lSteps').value = p.ladder.steps; $('#lWho').value = p.ladder.to; }
       $('#drops').value = (p.airdrops || []).map((a) => `${a.to} ${exactCoins(BigInt(a.raw))}${a.note ? ' ' + a.note : ''}`).join('\n');
       if (p.about) $('#fAbout').value = p.about;
+      if (p.x) $('#fx').value = p.x; if (p.telegram) $('#ftg').value = p.telegram; if (p.website) $('#fweb').value = p.website;
       render(); $('#fNote').textContent = `Loaded ${f.name}`;
     } catch { $('#fNote').textContent = "That isn't a plan file."; }
   });
   $('#planOut').addEventListener('click', () => {
     const s = state();
     const plan = { name: $('#fName').value.trim(), symbol: $('#fTick').value.trim(), uri: '', startEth: s.mc, creatorFeePct: s.fee, creator: $('#fTo').value.trim(),
-      about: $('#fAbout').value.trim(),
+      about: $('#fAbout').value.trim(), x: $('#fx').value.trim(), telegram: $('#ftg').value.trim(), website: $('#fweb').value.trim(),
       ladder: { pct: +$('#lPct').value, fromUsd: s.from, toUsd: s.to, steps: s.steps, to: $('#lWho').value.trim() },
       airdrops: s.drops.map((d) => ({ to: d.to, note: d.note, raw: d.raw.toString() })) };
     const a = document.createElement('a');
