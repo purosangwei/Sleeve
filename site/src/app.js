@@ -673,6 +673,7 @@ const FEEV = parseAbi([
   'function withdraw(address to)', 'function bind(bytes32 handle, address wallet, uint256 batch, bytes32[] path)',
   'function coins(address) view returns (bool registered, uint16 creatorBps, address creator, bytes32 handle, address launcher)',
 ]);
+const LADV = parseAbi(['function owed(address) view returns (uint256)', 'function withdraw(address who)']);
 const LPF = parseAbi(['function coinCount() view returns (uint256)', 'function coins(uint256) view returns (address)', 'function pending(address) view returns (uint256)', 'function distribute(address)']);
 // coins whose creator fees (or launcher share) come to this wallet, with fees still waiting in the launchpad
 async function waitingFor(addr) {
@@ -725,6 +726,7 @@ async function pageFees(q) {
 async function drawFees(linked) {
   const box = $('#fwrap'); if (!box) return;
   const waiting = await waitingFor(me).catch(() => []);
+  const ladderOwed = NET.ladder ? await pub.readContract({ address: NET.ladder, abi: LADV, functionName: 'owed', args: [me] }).catch(() => 0n) : 0n;
   const waitSum = waiting.reduce((a, w) => a + w.amt, 0n);
   const [owed, locked, registered, allBatches, on] = await Promise.all([
     pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'owedToWallet', args: [me] }),
@@ -752,6 +754,8 @@ async function drawFees(linked) {
   const avail = Object.keys(PLAT).filter((k) => on[k]);
   box.innerHTML = `<div class="outs" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0">
       <div class="gf"><span class="lbl">This wallet</span><span class="val">${eth(owed, 5)} <span class="u sm">ETH</span></span></div>
+      ${ladderOwed > 0n ? `<div class="gf"><span class="lbl">Sell range</span><span class="val">${eth(ladderOwed, 5)} <span class="u sm">ETH</span></span></div>
+      <div class="gf"><span class="lbl">&nbsp;</span><span class="row1"><button type="button" class="btn sm" id="ladderWd">Withdraw</button></span></div>` : ''}
       ${waitSum > 0n ? `<div class="gf"><span class="lbl">Waiting to collect</span><span class="val">~${eth(waitSum, 5)} <span class="u sm">ETH</span></span></div>
       <div class="gf"><span class="lbl">&nbsp;</span><span class="row1"><button type="button" class="btn sm" id="collect">Collect</button></span></div>` : ''}
       <div class="gf"><span class="lbl">&nbsp;</span><span class="row1">${owed === 0n ? '<span class="dim small">Nothing owed yet</span>'
@@ -781,6 +785,11 @@ async function drawFees(linked) {
         .catch((x) => { st(x.message, 'bad'); $('#signIn').disabled = false; });
     };
   }
+  $('#ladderWd')?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try { st('Confirm in your wallet…'); await send({ address: NET.ladder, abi: LADV, functionName: 'withdraw', args: [me] }); st('Sent to your wallet.', 'good'); drawFees(); }
+    catch (x) { st(errText(x), 'bad'); e.target.disabled = false; }
+  });
   $('#collect')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
     try {
