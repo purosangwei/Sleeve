@@ -46,3 +46,22 @@ Scope: HashSig, KeyRegistry, QToken, QuantumVault, QAlarm, ActivityMeter, Sleeve
 - Professional audit (Sleeve holds user funds), plus a public bug bounty.
 - Sepolia run with real wallets and the big trading bots (Banana Gun, Maestro, Sigma).
 - Deploy from a fresh wallet. Keep the treasury key's backup offline and its password separate.
+
+## Follow-up pass (5 Dec 2026): everything added since the 4 Dec review
+
+Covered: fee contract (extra launchpads, launcher 5%, holders option), SleeveBuyback, sell range (SleeveLadder), launch tax, reusable flagship.
+
+**Fixed**
+- **Holder buyback could be sandwiched.** `burn()` was open to anyone with a caller-chosen minimum (zero allowed), so a bot could buy, trigger the burn and sell in one bundle, skimming the pot. Now only the keeper burns, with a minimum it reads just before (the expected amount less 1%). Anyone can step in once a coin has gone 3 days without a burn, so a pot can't get stuck if the keeper stops. Tested in the unit tests and live on Sepolia v7.
+
+**Checked and fine**
+- Fee contract: a new launchpad can register and collect only for its own coins (`launcherOf`). Adding one can't redirect fees already owed. The launcher's 5% is skipped when fees go to the launcher anyway. The holders share leaves the fee contract last, after its bookkeeping.
+- Launch tax: 25% in the launch block and the next, then down in equal steps to the normal fee by block 5. The extra is held as pool claims and passed on as Sleeve revenue. The creator's first buy pays only the normal fee.
+- Sell range: steps start above the price after the first buy; a passed step is pulled out at once, so it never buys back. Proven live on Sepolia: 5 steps sold for 0.647 ETH, a 90% dump afterwards bought nothing back, and the ETH was withdrawn.
+- Flagship: only the flagship wallet set at deploy can use it. At most 40% airdropped, 25% in the range, and under half of supply out of the pool.
+
+**Say openly / before mainnet**
+- **The deployer can add launchpads until it calls `lockLaunchers()`.** Call it once the stock launchpad is added, or straight after deploy if it won't be.
+- **Gas.** A buy that crosses sell-range steps costs about 290k to 620k gas, against about 175k normally. Wallets and bots that estimate gas are fine. One with a fixed low limit can fail on those buys (Sleeve's own test script had to change).
+- **SleeveStockFees** (stock pairs, not deployed) has the same open `burn()`. It gets the same keeper fix before it's deployed.
+- **No outside audit yet.** This is still an internal review.
