@@ -63,3 +63,31 @@ contract TestRouter is IUnlockCallback {
         return abi.encode(a0, a1);
     }
 }
+
+/// Test-only: a router for token/token pools (either side can be paid in).
+contract TokenRouter is IUnlockCallback {
+    IPoolManager public immutable pm;
+
+    constructor(address pm_) {
+        pm = IPoolManager(pm_);
+    }
+
+    function swap(PoolKey calldata key, bool zeroForOne, int256 amountSpecified) external returns (int128, int128) {
+        return abi.decode(pm.unlock(abi.encode(msg.sender, key, zeroForOne, amountSpecified)), (int128, int128));
+    }
+
+    function unlockCallback(bytes calldata data) external returns (bytes memory) {
+        require(msg.sender == address(pm), "pm");
+        (address payer, PoolKey memory key, bool zeroForOne, int256 amt) =
+            abi.decode(data, (address, PoolKey, bool, int256));
+        uint160 limit = zeroForOne ? TickMath.MIN_SQRT_PRICE + 1 : TickMath.MAX_SQRT_PRICE - 1;
+        BalanceDelta d = pm.swap(key, SwapParams(zeroForOne, amt, limit), "");
+        int128 a0 = d.amount0();
+        int128 a1 = d.amount1();
+        if (a0 < 0) { pm.sync(key.currency0); IERC20Like(Currency.unwrap(key.currency0)).transferFrom(payer, address(pm), uint128(-a0)); pm.settle(); }
+        if (a1 < 0) { pm.sync(key.currency1); IERC20Like(Currency.unwrap(key.currency1)).transferFrom(payer, address(pm), uint128(-a1)); pm.settle(); }
+        if (a0 > 0) pm.take(key.currency0, payer, uint128(a0));
+        if (a1 > 0) pm.take(key.currency1, payer, uint128(a1));
+        return abi.encode(a0, a1);
+    }
+}

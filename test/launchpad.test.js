@@ -75,6 +75,7 @@ async function world() {
     const r = await c.send(pad, encLaunch(opts), value, at(from));
     if (!r.ok) return { ok: false, r };
     const coin = '0x' + r.ret.slice(24, 64), vault = '0x' + r.ret.slice(88, 128);
+    if (!opts.early) c.mine(5); // past the early-block fee, unless a test wants to trade inside it
     return { ok: true, coin, vault, gas: r.gas, key: { c0: 0, c1: coin, hook: addr } };
   };
   const swap = async (key, zeroForOne, amount, value = 0n, from = ME) => {
@@ -382,12 +383,13 @@ async function flagship(w, opts, from = ME) {
 const owed = async (w, who) => big(await w.c.send(w.ladder, call('owed(address)', who)));
 const soldOut = async (w, coin) => big(await w.c.send(w.ladder, call('next(address)', coin)));
 
-test('flagship: only the flagship wallet, only once; standard launches stay airdrop-free', async () => {
+test('flagship: only the flagship wallet, as often as it likes; standard launches stay airdrop-free', async () => {
   const w = await world();
   assert.equal((await flagship(w, {}, BOB)).ok, false, 'not the flagship wallet');
   const F = await flagship(w, {});
   assert.ok(F.ok);
-  assert.equal((await flagship(w, { symbol: 'AGAIN' })).ok, false, 'used up');
+  assert.ok((await flagship(w, { symbol: 'AGAIN' })).ok, 'the flagship wallet can use it again');
+  assert.equal((await flagship(w, { symbol: 'NOPE' }, BOB)).ok, false, 'still nobody else');
   assert.ok((await w.launch({})).ok, 'standard launch still works');
   console.log(`    flagship launch gas: ${F.gas}`);
 });
@@ -462,4 +464,39 @@ test('holders: a coin whose creator fee goes to holders buys itself back and bur
   assert.ok(await w.bal(L.coin, DEAD) > deadBefore, 'coins burned');
   assert.equal((await w.c.send(w.buyback, call('fund(address)', L.coin), E, at(EVE))).ok, false, 'only the fee contract funds it');
   console.log(`    holder share ${Number(potBefore) / 1e18} ETH bought back and burned, gas ${r.gas}`);
+});
+
+test('early blocks: 25% on every trade for 2 blocks, stepping down to normal by block 5; the extra goes to Sleeve', async () => {
+  const w = await world();
+  const L = await w.launch({ symbol: 'EARLY', bps: 200, early: true });
+  assert.ok(L.ok);
+  const extra = async () => big(await w.c.send(w.pad, call('extraPending()')));
+  // launch block: a 1 ETH buy pays 25%
+  assert.ok((await w.swap(L.key, true, -E, E)).ok);
+  assert.equal(await w.pending(L.coin), E * 330n / 10000n);
+  assert.equal(await extra(), E * (2500n - 330n) / 10000n);
+  // block 1: a sell pays 25% too
+  w.c.mine(1);
+  await w.c.send(at(L.coin), call('approve(address,uint256)', w.router.toString(), SUPPLY));
+  const x1 = await extra();
+  const s1 = await w.swap(L.key, false, -(10n ** 24n), 0n);
+  assert.ok(s1.ok);
+  assert.ok((await extra()) - x1 > s1.a0 / 4n, 'about 21.7% of the sale went to the extra');
+  // block 2: the fee has started stepping down: 25% - (25% - 3.3%) / 4
+  w.c.mine(1);
+  const xa = await extra();
+  assert.ok((await w.swap(L.key, true, -E, E)).ok);
+  const b2 = 2500n - (2500n - 330n) * 1n / 4n;
+  assert.equal(await extra() - xa, E * b2 / 10000n - E * 330n / 10000n);
+  // block 5: buys and sells are normal
+  w.c.mine(3);
+  const x2 = await extra();
+  assert.ok((await w.swap(L.key, true, -E, E)).ok);
+  assert.ok((await w.swap(L.key, false, -(10n ** 24n), 0n)).ok);
+  assert.equal(await extra(), x2);
+  // distribute passes the extra to Sleeve as revenue (vault and research), not to the creator
+  const tBefore = big(await w.c.send(w.fees, call('treasuryDue()')));
+  assert.ok((await w.c.send(w.pad, call('distribute(address)', L.coin))).ok);
+  assert.equal(await extra(), 0n);
+  assert.ok(big(await w.c.send(w.fees, call('treasuryDue()'))) - tBefore > x2 * 8n / 10n);
 });

@@ -73,10 +73,10 @@ export const CALLER = createAddressFromString('0x0000000000000000000000000000000
 
 export async function newChain() {
   const evm = await createEVM();
-  let now = 1_800_000_000n;
+  let now = 1_800_000_000n, blockNo = 1n;
   const block = () => ({
     header: {
-      number: 1n, coinbase: createZeroAddress(), timestamp: now, difficulty: 0n,
+      number: blockNo, coinbase: createZeroAddress(), timestamp: now, difficulty: 0n,
       prevRandao: new Uint8Array(32), gasLimit: 30_000_000n, baseFeePerGas: undefined,
       slotNumber: 0n, getBlobGasPrice: () => undefined,
     },
@@ -92,7 +92,8 @@ export async function newChain() {
   };
   return {
     evm,
-    warp: (seconds) => { now += BigInt(seconds); },
+    warp: (seconds) => { now += BigInt(seconds); blockNo += BigInt(seconds) / 12n; },
+    mine: (n = 1) => { blockNo += BigInt(n); now += 12n * BigInt(n); },
     now: () => now,
     deploy: async (file, name, ctorArgs = []) => {
       const r = await run({ data: hexToBytes('0x' + bytecode(file, name) + ctorArgs.map(w).join('')) });

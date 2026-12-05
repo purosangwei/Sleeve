@@ -92,6 +92,7 @@ async function connect() {
   prov.on?.('accountsChanged', () => location.reload());
   prov.on?.('chainChanged', () => location.reload());
   paintWallet();
+  showFlagshipLink();
   return me;
 }
 function chooseWallet(list) {
@@ -653,6 +654,7 @@ function route() {
   const h = location.hash.replace(/^#/, '') || '/';
   document.querySelectorAll('nav [data-r]').forEach((a) => a.setAttribute('aria-current', h.startsWith(a.dataset.r) && (a.dataset.r !== '/' || h === '/') ? 'page' : 'false'));
   if (h.startsWith('/launch')) return pageLaunch();
+  if (h.startsWith('/flagship')) return pageFlagship();
   if (h.startsWith('/coin/')) { const [a, q] = h.slice(6).split('?'); return pageCoin(a, q === 'new'); }
   return pageExplore();
 }
@@ -676,3 +678,192 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('hashchange', route); route();
 });
 function alertNote(t) { const n = $('#gnote'); n.textContent = t; n.hidden = false; setTimeout(() => (n.hidden = true), 5000); }
+
+// ---------- flagship (only the flagship wallet ever sees this) ----------
+const FLAG = parseAbi([
+  'function flagshipLauncher() view returns (address)',
+  'function flagshipUsed() view returns (bool)',
+  'function launchFlagship((string name,string symbol,uint16 creatorBps,address creator,bytes32 handle,bytes32 vaultPubSeed,bytes32 vaultRoot,int24 startTick,uint256 maxLaunchFee,string uri) p,(address[] to,uint256[] amounts,uint256 ladderCoins,int24 ladderLower,int24 ladderUpper,uint256 ladderSteps,address ladderTo) plan) payable returns (address coin, address vault)',
+]);
+let flagshipP = null;
+const flagshipWallet = () => (flagshipP ||= pub.readContract({ address: NET.launchpad, abi: FLAG, functionName: 'flagshipLauncher' }).then(getAddress).catch(() => null));
+async function showFlagshipLink() {
+  if (!me || !NET.launchpad || $('#flagLink')) return;
+  if ((await flagshipWallet()) !== me) return;
+  const a = document.createElement('a'); a.href = '#/flagship'; a.dataset.r = '/flagship'; a.id = 'flagLink'; a.textContent = 'Flagship';
+  $('.links-top a[data-r="/launch"]').after(a);
+}
+const SUPPLY_W = 10n ** 27n;
+const tickForMc = (mcEth) => Math.round(Math.log(1e9 / mcEth) / Math.log(1.0001) / 200) * 200;
+const mcAtTick = (t) => 1e9 / Math.pow(1.0001, t);
+const pctOf = (w, dp = 6) => (Number(w * 10n ** 8n / SUPPLY_W) / 1e6).toFixed(dp).replace(/\.?0+$/, '') + '%';
+const exactCoins = (w) => formatUnits(w, 18).replace(/\.0$/, '');
+// one airdrop per line: address, then coins (exact) or a % of supply, then an optional note
+function parseDrops(text) {
+  const out = [], bad = [];
+  text.split('\n').map((l) => l.trim()).filter(Boolean).forEach((l, i) => {
+    const [addr, amt, ...note] = l.split(/[\s,]+/);
+    let raw = null;
+    try {
+      if (/%$/.test(amt)) { const [w, f = ''] = amt.slice(0, -1).split('.'); raw = SUPPLY_W * BigInt(w + f.padEnd(18, '0').slice(0, 18)) / (100n * 10n ** 18n); }
+      else raw = parseEther(amt.replace(/_/g, ''));
+    } catch { raw = null; }
+    if (!isAddress(addr || '') || !raw) bad.push(i + 1); else out.push({ to: getAddress(addr), raw, note: note.join(' ') });
+  });
+  return { drops: out, bad };
+}
+
+async function pageFlagship() {
+  try { await connect(); } catch (e) { location.hash = '#/'; return alertNote(errText(e)); }
+  if ((await flagshipWallet()) !== me) { location.hash = '#/'; return; }
+  const used = await pub.readContract({ address: NET.launchpad, abi: FLAG, functionName: 'flagshipUsed' }).catch(() => false);
+  view().innerHTML = `<section class="wrap two"><div class="col">
+    <h1 class="ttl">Flagship launch</h1>
+    <p class="lede">Only your flagship wallet sees this page, and only it can launch from it.</p>
+    ${used ? '<p class="bad">This launchpad allowed one flagship launch and it has been used.</p>' : ''}
+    <div class="acts plan"><label class="lnk filebtn">Load plan<input type="file" id="planIn" accept=".json,application/json" hidden></label><button type="button" class="lnk" id="planOut">Save plan</button></div>
+    <form class="grid" id="ff" autocomplete="off" novalidate>
+      <label class="gf c3"><span class="lbl">Name</span><input class="val" id="fName" maxlength="32" placeholder="Sleeve"></label>
+      <label class="gf c3"><span class="lbl">Ticker</span><span class="row1"><span class="u">$</span><input class="val" id="fTick" maxlength="10" placeholder="SLEEVE"></span></label>
+      <div class="gf c3" role="group" aria-labelledby="fMcL"><span class="lbl" id="fMcL">Starting market cap</span><span class="row1 tg" id="fMc">${[2, 3, 4, 5].map((m) => `<button type="button" class="val" data-v="${m}" aria-pressed="${m === 3}">${m}</button>`).join('')}<span class="u sm">ETH</span></span><span class="hint" id="fMcH"></span></div>
+      <div class="gf c3" role="group" aria-labelledby="fFeeL"><span class="lbl" id="fFeeL">Creator fee</span><span class="row1 tg" id="fFee">${[0, 1, 2].map((m) => `<button type="button" class="val" data-v="${m}" aria-pressed="${m === 2}">${m}</button>`).join('')}<span class="u sm">%</span></span><span class="hint" id="fFeeH"></span></div>
+      <label class="gf c4"><span class="lbl">Creator fees to</span><input class="val sm" id="fTo" placeholder="0x…"></label>
+      <label class="gf c2"><span class="lbl">Dev buy</span><span class="row1"><input class="val hug" id="fBuy" inputmode="decimal" value="0"><span class="u sm">ETH</span></span></label>
+      <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="fPic"><span>+</span></span><input type="file" id="fImg" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+      <label class="gf c4"><span class="lbl">About</span><textarea class="val sm" id="fAbout" maxlength="280" rows="3"></textarea></label>
+      <details class="c6 more"><summary>Links</summary><div class="grid">
+        <label class="gf c2"><span class="lbl">X</span><input class="val sm" id="fx" placeholder="@yourcoin"></label>
+        <label class="gf c2"><span class="lbl">Telegram</span><input class="val sm" id="ftg" placeholder="yourcoin"></label>
+        <label class="gf c2"><span class="lbl">Website</span><input class="val sm" id="fweb" placeholder="yourcoin.xyz"></label></div></details>
+      <h2 class="sub c6">Sell range</h2>
+      <label class="gf c2"><span class="lbl">Of supply</span><span class="row1"><input class="val hug" id="lPct" inputmode="decimal" value="20"><span class="u sm">%</span></span></label>
+      <label class="gf c2"><span class="lbl">From</span><span class="row1"><span class="u sm">$</span><input class="val hug" id="lFrom" inputmode="decimal" value="30000"></span></label>
+      <label class="gf c2"><span class="lbl">To</span><span class="row1"><span class="u sm">$</span><input class="val hug" id="lTo" inputmode="decimal" value="500000"></span></label>
+      <label class="gf c2"><span class="lbl">Steps</span><input class="val hug" id="lSteps" inputmode="numeric" value="20"></label>
+      <label class="gf c4"><span class="lbl">ETH goes to</span><input class="val sm" id="lWho" placeholder="0x…"></label>
+      <h2 class="sub c6">Airdrops</h2>
+      <label class="gf c6"><span class="lbl">One per line: address, coins or %, note</span><textarea class="val sm mono" id="drops" rows="8" placeholder="0xd8dA…6045 2% vitalik.eth"></textarea><span class="hint" id="dropsH"></span></label>
+    </form>
+    <div class="outs four" aria-live="polite">
+      <div class="gf out"><span class="lbl">Airdropped</span><span class="v" id="oAir">0%</span></div>
+      <div class="gf out"><span class="lbl">Sell range</span><span class="v" id="oLad">0%</span></div>
+      <div class="gf out"><span class="lbl">Pool</span><span class="v" id="oPool">100%</span></div>
+      <div class="gf out"><span class="lbl">Range</span><span class="v sm" id="oRange">–</span></div>
+    </div>
+    <div class="acts"><button type="button" class="btn" id="fGo"${used ? ' disabled' : ''}>Launch flagship</button><span role="status" id="fNote" class="dim"></span></div>
+  </div>
+  <aside class="col side"><details open><summary>How it works</summary>
+    <p>Airdrops leave the coin's supply at launch. Nothing is minted later; the coin has no mint function.</p>
+    <p>The sell range sells part of the supply into ETH as the price climbs, in steps. If the price falls back, it never buys back.</p>
+    <p>Limits: up to 40% airdropped, up to 25% in the range, and together under 50%. The rest is the pool.</p>
+    <p>Save plan keeps everything on this page as a file you can load next time.</p>
+  </details></aside></section>`;
+  const root = view(); glowCells(root); toggles(root);
+  $('#fTo').value = me; $('#lWho').value = me;
+  let image = null;
+  $('#fImg').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f || f.size > 1024 * 1024) return; image = f; $('#fPic').innerHTML = `<img src="${URL.createObjectURL(f)}" alt="">`; });
+
+  const state = () => {
+    const { drops, bad } = parseDrops($('#drops').value);
+    const air = drops.reduce((s, d) => s + d.raw, 0n);
+    let lad = 0n; try { const [w, f = ''] = ($('#lPct').value || '0').split('.'); lad = SUPPLY_W * BigInt(w + f.padEnd(18, '0').slice(0, 18)) / (100n * 10n ** 18n); } catch {}
+    const mc = +picked($('#fMc')), from = +$('#lFrom').value, to = +$('#lTo').value, steps = parseInt($('#lSteps').value, 10);
+    return { drops, bad, air, lad, mc, from, to, steps, fee: +picked($('#fFee')) };
+  };
+  function render() {
+    const s = state();
+    setOut($('#oAir'), pctOf(s.air, 2)); setOut($('#oLad'), pctOf(s.lad, 2)); setOut($('#oPool'), pctOf(SUPPLY_W - s.air - s.lad, 2));
+    root.querySelectorAll('input.hug').forEach((el) => { el.style.width = `calc(${Math.max(1, el.value.length)}ch + 3px)`; });
+    const startUsd = ethUsd ? s.mc * ethUsd : 0;
+    $('#fMcH').textContent = startUsd ? `About $${Math.round(startUsd).toLocaleString('en-GB')}` : '';
+    $('#fFeeH').textContent = `${(s.fee + 1.3).toFixed(1)}% per trade in total`;
+    if (ethUsd && s.from > 0 && s.to > s.from) {
+      const up = tickForMc(s.from / ethUsd), lo = tickForMc(s.to / ethUsd);
+      setOut($('#oRange'), `$${Math.round(mcAtTick(up) * ethUsd / 1000)}k–$${Math.round(mcAtTick(lo) * ethUsd / 1000)}k`);
+    } else setOut($('#oRange'), '–');
+    const h = $('#dropsH');
+    const problems = [];
+    if (s.bad.length) problems.push(`Line ${s.bad.join(', ')} isn't an address and amount`);
+    if (s.air > SUPPLY_W * 40n / 100n) problems.push('Over 40% airdropped');
+    if (s.lad > SUPPLY_W * 25n / 100n) problems.push('Sell range over 25%');
+    if (s.air + s.lad >= SUPPLY_W / 2n) problems.push('Airdrops and range together must stay under 50%');
+    if (startUsd && s.from && s.from <= startUsd) problems.push('The range has to start above the starting market cap');
+    h.textContent = problems.join(' · ') || (s.drops.length ? `${s.drops.length} wallets · ${pctOf(s.air)} exactly` : '');
+    h.className = 'hint' + (problems.length ? ' bad' : '');
+    return problems;
+  }
+  root.querySelectorAll('input,textarea').forEach((el) => el.addEventListener('input', render));
+  $('#fMc').addEventListener('pick', render); $('#fFee').addEventListener('pick', render);
+  render(); ethUsdP.then(render);
+
+  // plan files: the same format as the kit's sleeve-plan.json
+  $('#planIn').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const p = JSON.parse(await f.text());
+      $('#fName').value = p.name || ''; $('#fTick').value = p.symbol || '';
+      $('#fMc').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === +p.startEth)));
+      $('#fFee').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(+b.dataset.v === +p.creatorFeePct)));
+      if (p.creator) $('#fTo').value = p.creator;
+      if (p.ladder) { $('#lPct').value = p.ladder.pct; $('#lFrom').value = p.ladder.fromUsd; $('#lTo').value = p.ladder.toUsd; $('#lSteps').value = p.ladder.steps; $('#lWho').value = p.ladder.to; }
+      $('#drops').value = (p.airdrops || []).map((a) => `${a.to} ${exactCoins(BigInt(a.raw))}${a.note ? ' ' + a.note : ''}`).join('\n');
+      if (p.about) $('#fAbout').value = p.about;
+      render(); $('#fNote').textContent = `Loaded ${f.name}`;
+    } catch { $('#fNote').textContent = "That isn't a plan file."; }
+  });
+  $('#planOut').addEventListener('click', () => {
+    const s = state();
+    const plan = { name: $('#fName').value.trim(), symbol: $('#fTick').value.trim(), uri: '', startEth: s.mc, creatorFeePct: s.fee, creator: $('#fTo').value.trim(),
+      about: $('#fAbout').value.trim(),
+      ladder: { pct: +$('#lPct').value, fromUsd: s.from, toUsd: s.to, steps: s.steps, to: $('#lWho').value.trim() },
+      airdrops: s.drops.map((d) => ({ to: d.to, note: d.note, raw: d.raw.toString() })) };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(plan, null, 1)], { type: 'application/json' }));
+    a.download = `${(plan.symbol || 'flagship').toLowerCase()}-plan.json`; a.click();
+  });
+
+  const note = (t, cls = 'dim') => { const n = $('#fNote'); n.textContent = t; n.className = cls; };
+  $('#fGo').addEventListener('click', async () => {
+    const s = state(), problems = render();
+    const name = $('#fName').value.trim(), tick = $('#fTick').value.trim();
+    if (!name) return note('Give it a name.', 'bad');
+    if (!/^[A-Za-z0-9]{1,10}$/.test(tick)) return note('Tickers are 1 to 10 letters or numbers.', 'bad');
+    if (problems.length) return note(problems[0] + '.', 'bad');
+    if (!ethUsd) return note("Couldn't read the ETH price for the range. Try again.", 'bad');
+    const creator = $('#fTo').value.trim(), ladTo = $('#lWho').value.trim();
+    if (s.fee && !isAddress(creator)) return note('Check the creator fee address.', 'bad');
+    if (s.lad && !isAddress(ladTo)) return note('Check where the range ETH goes.', 'bad');
+    if (s.lad && !(s.steps >= 1 && s.steps <= 100)) return note('Steps must be 1 to 100.', 'bad');
+    let buy; try { buy = parseEther($('#fBuy').value || '0'); } catch { return note('Check the dev buy.', 'bad'); }
+    const go = $('#fGo'); go.disabled = true;
+    try {
+      let uri = '';
+      const about = $('#fAbout').value.trim(), lx = normLink('x', $('#fx').value), ltg = normLink('tg', $('#ftg').value), lweb = normLink('web', $('#fweb').value);
+      if ([lx, ltg, lweb].includes(null)) throw new Error('Check the links.');
+      if (image || about || lx || ltg || lweb) {
+        note('Saving the image and links…');
+        const fd = new FormData();
+        fd.append('name', name); fd.append('symbol', tick); fd.append('description', about);
+        fd.append('twitter', lx); fd.append('telegram', ltg); fd.append('website', lweb);
+        if (image) fd.append('image', image);
+        const r = await fetch('/api/pin', { method: 'POST', body: fd });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.uri) throw new Error(j.error || "Couldn't save the image. Try again.");
+        uri = j.uri;
+      }
+      const p = { name, symbol: tick, creatorBps: s.fee * 100, creator: s.fee ? getAddress(creator) : ZERO, handle: Z32,
+        vaultPubSeed: Z32, vaultRoot: Z32, startTick: START_TICKS[s.mc], maxLaunchFee: 0n, uri };
+      const pl = { to: s.drops.map((d) => d.to), amounts: s.drops.map((d) => d.raw), ladderCoins: s.lad,
+        ladderLower: s.lad ? tickForMc(s.to / ethUsd) : 0, ladderUpper: s.lad ? tickForMc(s.from / ethUsd) : 0,
+        ladderSteps: BigInt(s.lad ? s.steps : 0), ladderTo: s.lad ? getAddress(ladTo) : ZERO };
+      note('Confirm in your wallet…');
+      const { request } = await pub.simulateContract({ address: NET.launchpad, abi: [...FLAG, ...LP], functionName: 'launchFlagship', args: [p, pl], value: buy, account: me });
+      const hash = await wallet.writeContract({ ...request, account: me, chain });
+      note('Launching…');
+      const rc = await pub.waitForTransactionReceipt({ hash });
+      if (rc.status !== 'success') throw new Error('The launch failed onchain.');
+      const ev = rc.logs.map((l) => { try { return decodeEventLog({ abi: LP, ...l }); } catch { return null; } }).find((e) => e?.eventName === 'Launched');
+      location.hash = '#/coin/' + getAddress(ev.args.coin) + '?new';
+    } catch (e) { note(errText(e), 'bad'); go.disabled = false; }
+  });
+}

@@ -57,7 +57,16 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
     struct Pool {
         address coin;
         uint16 bps;
+        uint64 startBlock; // the launch block
     }
+
+    // Early-block fee: 25% on every trade in the launch block and the next, then down in equal steps to the normal fee
+    // by block 5, before the coin is shown on Sleeve. Snipers and
+    // flip bots pay it; the extra over the coin's normal fee goes to Sleeve. The creator's first buy pays the normal fee.
+    uint256 public constant EARLY_BPS = 2500;
+    uint256 public constant EARLY_FULL_BLOCKS = 2; // 25% in the launch block and the next
+    uint256 public constant EARLY_END_BLOCKS = 5; // then down in equal steps, normal from block 5
+    uint256 public extraPending; // early-block extra, held as pool claims until passed on
 
     mapping(PoolId => Pool) public pools;
     mapping(address => PoolKey) internal _keys;
@@ -75,15 +84,14 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
     mapping(bytes32 => address[]) internal _byTicker; // live coins only; dead ones are pruned at the next launch
     mapping(address => uint32) public lastTradeDay;
 
-    // The flagship launch, used once: coins sent to wallets at launch, and a sell ladder that turns part of the
-    // supply into ETH as the price climbs, without ever buying back. Standard launches can't do either (no airdrops
-    // on Sleeve). Only the flagship wallet set at deploy can use it, only once; after that nobody can.
+    // Flagship launches: coins sent to wallets at launch, and a sell ladder that turns part of the supply into ETH as
+    // the price climbs, without ever buying back. Standard launches can't do either (no airdrops on Sleeve). Only the
+    // flagship wallet set at deploy can use it, as often as it likes; nobody else ever can.
     uint256 public constant MAX_ALLOCATED = SUPPLY * 40 / 100;
     uint256 public constant MAX_LADDER = SUPPLY * 25 / 100;
     uint256 public constant MAX_RECIPIENTS = 50;
     mapping(address => bool) public laddered;
     address public immutable flagshipLauncher;
-    bool public flagshipUsed;
 
     struct Plan {
         address[] to; // coins sent at launch, straight from the new coin's supply (there is no mint function)
@@ -168,10 +176,9 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
         return _launch(p, none);
     }
 
-    /// @notice The one-time flagship launch, with a plan: wallets that receive coins at launch, and/or a sell ladder.
+    /// @notice A flagship launch, with a plan: wallets that receive coins at launch, and/or a sell ladder.
     function launchFlagship(Launch calldata p, Plan calldata plan) external payable returns (address coin, address vault) {
-        if (msg.sender != flagshipLauncher || flagshipUsed) revert NotAllowed();
-        flagshipUsed = true;
+        if (msg.sender != flagshipLauncher) revert NotAllowed();
         return _launch(p, plan);
     }
 
@@ -201,7 +208,7 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
             tickSpacing: TICK_SPACING,
             hooks: IHooks(address(this))
         });
-        pools[key.toId()] = Pool(coin, uint16(fees.feeBps(coin)));
+        pools[key.toId()] = Pool(coin, uint16(fees.feeBps(coin)), uint64(block.number));
         _keys[coin] = key;
         coins.push(coin);
         if (repeatFee != 0) fees.revenue{value: repeatFee}(); // after this contract's own bookkeeping
@@ -305,10 +312,13 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
     /// @notice Pass a coin's collected fees on to SleeveFees. Anyone can call it.
     function distribute(address coin) external {
         uint256 amt = pending[coin];
-        if (amt == 0) return;
+        uint256 extra = extraPending;
+        if (amt + extra == 0) return;
         pending[coin] = 0;
-        poolManager.unlock(abi.encode(uint8(1), abi.encode(amt)));
-        fees.collect{value: amt}(coin);
+        extraPending = 0;
+        poolManager.unlock(abi.encode(uint8(1), abi.encode(amt + extra)));
+        if (amt != 0) fees.collect{value: amt}(coin);
+        if (extra != 0) fees.revenue{value: extra}();
         emit Distributed(coin, amt);
     }
 
@@ -437,10 +447,19 @@ contract SleeveLaunchpad is IHooks, IUnlockCallback {
         // A real trade keeps the coin live for the ticker limit; dust trades don't.
         if (amt >= LIVE_MIN_TRADE && lastTradeDay[pool.coin] != today) lastTradeDay[pool.coin] = today;
         fee = amt * pool.bps / 10_000;
-        if (fee == 0) return 0;
-        poolManager.mint(address(this), 0, fee); // ETH claim; turned into ETH by distribute()
+        uint256 extra;
+        uint256 e = block.number - pool.startBlock;
+        if (e < EARLY_END_BLOCKS) {
+            uint256 b = e < EARLY_FULL_BLOCKS ? EARLY_BPS
+                : EARLY_BPS - (EARLY_BPS - pool.bps) * (e - EARLY_FULL_BLOCKS + 1) / (EARLY_END_BLOCKS - EARLY_FULL_BLOCKS + 1);
+            extra = amt * b / 10_000 - fee;
+            extraPending += extra;
+        }
+        if (fee + extra == 0) return 0;
+        poolManager.mint(address(this), 0, fee + extra); // ETH claim; turned into ETH by distribute()
         pending[pool.coin] += fee;
         emit Fee(pool.coin, fee);
+        fee += extra;
     }
 
     // ---------------- unused hook points ----------------

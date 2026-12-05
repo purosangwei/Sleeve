@@ -1,4 +1,4 @@
-// The one-time flagship launch, from a plan file. Run it from the FLAGSHIP wallet set at deploy.
+// A flagship launch, from a plan file. Run it from the FLAGSHIP wallet set at deploy (only that wallet can).
 //   node launch-flagship.mjs sleeve-plan.json --dry     shows every number, sends nothing
 //   node launch-flagship.mjs sleeve-plan.json           launches
 // Uses CREATOR_KEY (or DEPLOYER_KEY) from .env. The ladder's $ bounds are turned into fixed prices using the
@@ -26,7 +26,8 @@ const abi = parseAbi([
 ]);
 const fl = await pub.readContract({ address: dep.launchpad, abi, functionName: 'flagshipLauncher' });
 if (fl.toLowerCase() !== account.address.toLowerCase()) throw new Error(`Only ${fl} can make the flagship launch; this key is ${account.address}.`);
-if (await pub.readContract({ address: dep.launchpad, abi, functionName: 'flagshipUsed' })) throw new Error('The flagship launch has already been used.');
+// Older launchpads allowed one flagship launch only; newer ones let the flagship wallet use it again.
+if (await pub.readContract({ address: dep.launchpad, abi, functionName: 'flagshipUsed' }).catch(() => false)) throw new Error('This launchpad only allowed one flagship launch, and it has been used.');
 
 // ETH price now, to fix the ladder's $ bounds as ticks (coins per ETH, rounded to the pool's tick spacing).
 const cl = createPublicClient({ chain: mainnet, transport: http(env.MAINNET_RPC || 'https://ethereum-rpc.publicnode.com') });
