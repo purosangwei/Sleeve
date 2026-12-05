@@ -84,7 +84,7 @@ for (const p of plan) {
     try { hash = await wallet.sendTransaction({ to: p.to ?? null, data: p.data }); break; }
     catch (e) { if (i >= 6) throw e; await new Promise((r) => setTimeout(r, 4000)); }
   }
-  const rc = await pub.waitForTransactionReceipt({ hash });
+  const rc = await pub.waitForTransactionReceipt({ hash, timeout: 15 * 60_000, pollingInterval: 4_000, retryCount: 10 }); // public RPCs can be slow to report; be patient
   if (rc.status !== 'success') throw new Error(`${p.name} failed: ${net.explorer}/tx/${hash}`);
   // Public RPCs can lag a block behind the receipt, so give the code a few seconds to show up.
   let code; for (let i = 0; p.address && i < 10 && !(code = await pub.getBytecode({ address: p.address })); i++) await new Promise((r) => setTimeout(r, 1500));

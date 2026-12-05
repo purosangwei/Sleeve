@@ -1,5 +1,5 @@
 """Sleeve logo and 3:1 animated banner, in the site's look: near-black navy, electric blue, Oxanium."""
-import math, subprocess
+import math, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -136,7 +136,47 @@ def banner(out_mp4, W=1500, H=500, FPS=30, SECS=6, K=2):
     gq = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
     gq[0].save(out_mp4.rsplit(".", 1)[0] + ".gif", save_all=True, append_images=gq[1:], duration=int(1000 / 15), loop=0, optimize=True)
 
+# ---------- static banner (one still image, made for it rather than a video frame) ----------
+def banner_still(out_png, W=1500, H=500, K=4, lift=0.32):
+    WW, HH = W * K, H * K
+    base = bg(WW, HH, WW * 0.31, HH * 0.48, WW * 0.42, 0.7) + bg(WW, HH, WW * 0.9, -HH * 0.1, WW * 0.35, 0.35) - np.array(BG, np.float32)
+    # one soft diagonal light, held still behind the wordmark
+    y, x = np.mgrid[0:HH:4, 0:WW:4].astype(np.float32)
+    band = np.exp(-(((x + y * 0.35) - WW * 0.56) / (WW * 0.09)) ** 2) * 6.0
+    band = np.array(Image.fromarray(band).resize((WW, HH), Image.BILINEAR))
+    arr = np.clip(base + band[..., None] * np.array([0.6, 0.8, 1.0], np.float32), 0, 255).astype(np.uint8)
+    im = Image.fromarray(arr).convert("RGBA")
+    grid = Image.new("RGBA", (WW, HH), (0, 0, 0, 0)); gd = ImageDraw.Draw(grid)
+    for gx in range(int(WW * 0.42), WW, 26 * K):
+        for gy in range(18 * K, HH, 26 * K):
+            a = int(34 * (gx - WW * 0.42) / (WW * 0.58))
+            gd.ellipse((gx - K, gy - K, gx + K, gy + K), fill=ACC + (a,))
+    im.alpha_composite(grid)
+    d = ImageDraw.Draw(im)
+    m = 22 * K
+    d.rounded_rectangle((m, m, WW - m, HH - m), radius=22 * K, outline=ACC2 + (60,), width=K)
+    for (cx, cy, dx, dy) in ((m, m, 1, 1), (WW - m, m, -1, 1), (m, HH - m, 1, -1), (WW - m, HH - m, -1, -1)):
+        d.line([(cx + dx * 12 * K, cy), (cx + dx * 40 * K, cy)], fill=ACC + (200,), width=K)
+        d.line([(cx, cy + dy * 12 * K), (cx, cy + dy * 40 * K)], fill=ACC + (200,), width=K)
+    im.alpha_composite(mark(int(330 * K), slide=lift, pulse=0.25), (int(300 * K), int(80 * K)))
+    f_word = font(104 * K, 300); f_tag = font(30 * K, 300); f_small = font(18 * K, 400)
+    x0, yb = 680 * K, 300 * K
+    for ch in "SLEEVE":
+        d.text((x0, yb), ch, font=f_word, fill=INK + (255,), anchor="ls"); x0 += d.textlength(ch, font=f_word) + 22 * K
+    d.line([(684 * K, 324 * K), (684 * K + 120 * K, 324 * K)], fill=ACC2 + (255,), width=2 * K)
+    d.text((684 * K, 378 * K), "Memecoins with a quantum-safe backup key", font=f_tag, fill=DIM + (255,), anchor="ls")
+    cxr, cyr = WW - 70 * K, 70 * K
+    txt = "Q-DAY ALARM ARMED"; tw = d.textlength(txt, font=f_small)
+    d.ellipse((cxr - tw - 30 * K, cyr - 6 * K, cxr - tw - 18 * K, cyr + 6 * K), fill=(127, 231, 196, 255))
+    d.text((cxr, cyr), txt, font=f_small, fill=ACC + (220,), anchor="rm")
+    d.text((WW - 70 * K, HH - 66 * K), "ETHEREUM", font=f_small, fill=DIM + (200,), anchor="rm")
+    big = im.convert("RGB")
+    big.resize((W * 2, H * 2), Image.LANCZOS).save(out_png.replace(".png", " (3000x1000).png"), optimize=True)
+    big.resize((W, H), Image.LANCZOS).save(out_png, optimize=True)
+
 if __name__ == "__main__":
+    if "still" in sys.argv:
+        banner_still("/root/brand/Sleeve banner 3x1.png"); sys.exit()
     import sys
     logo("/root/brand/Sleeve logo.png"); logo_mark("/root/brand/Sleeve mark (transparent).png"); wordmark("/root/brand/Sleeve wordmark.png")
     if "banner" in sys.argv:
