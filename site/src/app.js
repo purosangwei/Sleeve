@@ -48,6 +48,7 @@ function mcap(wei) {
 
 // ---------- small helpers ----------
 const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
 function eth(wei, dp = 3) { const n = Number(formatEther(wei)); return n === 0 ? '0' : n < 10 ** -dp ? '<' + 10 ** -dp : n.toLocaleString('en-GB', { maximumFractionDigits: dp }); }
@@ -74,7 +75,7 @@ function errText(e) { const m = e?.shortMessage || e?.message || String(e); retu
 const providers = new Map();
 window.addEventListener('eip6963:announceProvider', (e) => providers.set(e.detail.info.rdns || e.detail.info.name, e.detail));
 window.dispatchEvent(new Event('eip6963:requestProvider'));
-let wallet = null, me = null;
+let wallet = null, me = null, curProv = null;
 async function connect() {
   if (me) return me;
   const list = [...providers.values()];
@@ -87,9 +88,10 @@ async function connect() {
     try { await prov.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: '0x' + NET.id.toString(16) }] }); }
     catch { throw new Error(`Switch your wallet to ${NET.name}.`); }
   }
+  curProv = prov;
   wallet = createWalletClient({ chain, transport: custom(prov), account: getAddress(addr) });
   me = getAddress(addr);
-  prov.on?.('accountsChanged', () => location.reload());
+  prov.on?.('accountsChanged', () => me && location.reload());
   prov.on?.('chainChanged', () => location.reload());
   paintWallet();
   showFlagshipLink();
@@ -103,7 +105,34 @@ function chooseWallet(list) {
     $('#wallet').after(d); d.querySelector('button')?.focus();
   });
 }
-function paintWallet() { const b = $('#wallet'); b.textContent = me ? short(me) : 'Connect'; b.classList.toggle('on', !!me); }
+async function disconnect() {
+  // Ask the wallet to drop this site's permission where it can (MetaMask, Rabby); either way the page forgets it.
+  try { await curProv?.request({ method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }); } catch {}
+  wallet = null; me = null; curProv = null;
+  $('#flagLink')?.remove();
+  paintWallet();
+  if (/^#\/(fees|flagship)/.test(location.hash)) route();
+}
+function walletMenu() {
+  if ($('#wmenu')) return $('#wmenu').remove();
+  const d = document.createElement('div'); d.className = 'menu'; d.id = 'wmenu'; d.setAttribute('role', 'menu');
+  d.innerHTML = '<button type="button" role="menuitem" data-a="copy">Copy address</button><button type="button" role="menuitem" data-a="switch">Switch wallet</button><button type="button" role="menuitem" data-a="off">Disconnect</button>';
+  const close = () => { d.remove(); document.removeEventListener('click', out, true); document.removeEventListener('keydown', esc_); };
+  const out = (e) => { if (!d.contains(e.target) && e.target !== $('#wallet')) close(); };
+  const esc_ = (e) => { if (e.key === 'Escape') { close(); $('#wallet').focus(); } };
+  d.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'copy') { try { await navigator.clipboard.writeText(me); b.textContent = 'Copied'; setTimeout(close, 700); } catch { close(); } return; }
+    close();
+    await disconnect();
+    if (a === 'switch') connect().catch((e) => alertNote(errText(e)));
+  });
+  $('#wallet').after(d);
+  setTimeout(() => { document.addEventListener('click', out, true); document.addEventListener('keydown', esc_); });
+  d.querySelector('button').focus();
+}
+function paintWallet() { const b = $('#wallet'); b.textContent = me ? short(me) : 'Connect'; b.classList.toggle('on', !!me); if (me) b.setAttribute('aria-haspopup', 'menu'); else b.removeAttribute('aria-haspopup'); }
 async function send(req) {
   await connect();
   const hash = await wallet.writeContract({ ...req, account: me, chain });
@@ -192,7 +221,31 @@ function ago(sec) { const d = sec / 86400; return d >= 1 ? Math.floor(d) + 'd' :
 function hue(addr) { return parseInt(addr.slice(2, 8), 16) % 360; }
 function banner(c) {
   const h = hue(c.coin);
-  return c.meta?.image ? `background:center/cover url('${esc(c.meta.image)}')` : `background:radial-gradient(120% 140% at 20% 0%,hsl(${h} 80% 55% / .55),transparent 60%),radial-gradient(90% 120% at 100% 100%,hsl(${(h + 60) % 360} 85% 50% / .45),transparent 55%),#04060c`;
+  return c.meta?.image ? `background:center/cover url('${esc(c.meta.image)}')` : `background:radial-gradient(120% 140% at 20% 0%,hsl(${h} 95% 60% / .95),transparent 62%),radial-gradient(90% 120% at 100% 100%,hsl(${(h + 60) % 360} 95% 55% / .85),transparent 58%),radial-gradient(60% 80% at 70% 20%,hsl(${(h + 300) % 360} 90% 65% / .5),transparent 60%),hsl(${h} 60% 10%)`;
+}
+const tints = new Map();
+function tintCards() {
+  // Glow each card in its own banner's main colour (images are same-origin or data: URLs, so the canvas can read them).
+  $$('#track .tc').forEach((el) => {
+    const src = el.querySelector('.tl img')?.getAttribute('src'); if (!src) return;
+    const set = (h) => el.style.setProperty('--h', h);
+    if (tints.has(src)) return tints.get(src) != null && set(tints.get(src));
+    const im = new Image(); im.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 12, 12);
+        const d = x.getImageData(0, 0, 12, 12).data; let bx = 0, by = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), sat = mx - mn;
+          if (sat < 0.08) continue;
+          const h = mx === r ? ((g - b) / sat) % 6 : mx === g ? (b - r) / sat + 2 : (r - g) / sat + 4, a = h * Math.PI / 3;
+          bx += Math.cos(a) * sat; by += Math.sin(a) * sat;
+        }
+        const hh = bx || by ? Math.round((Math.atan2(by, bx) * 180 / Math.PI + 360) % 360) : null;
+        tints.set(src, hh); if (hh != null) $$('#track .tc').forEach((e) => e.querySelector('.tl img')?.getAttribute('src') === src && e.style.setProperty('--h', hh));
+      } catch { tints.set(src, null); }
+    };
+    im.src = src;
+  });
 }
 function logoBg(c) { const h = hue(c.coin); return `background:radial-gradient(circle at 30% 30%,hsl(${h} 70% 45%),hsl(${(h + 40) % 360} 60% 18%))`; }
 
@@ -238,13 +291,14 @@ async function pageExplore() {
     const nowS = Date.now() / 1000;
     const top = [...coins].filter((c) => shown(c, nowS)).sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
     if (!top.length) { $('.strip').hidden = true; return; }
-    const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" aria-label="${esc(c.name)}, number ${i + 1}"><div class="tb" style="${banner(c)}"></div>
+    const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" style="--h:${hue(c.coin)}" aria-label="${esc(c.name)}, number ${i + 1}"><div class="tb" style="${banner(c)}"></div>
       <span class="tl" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span><span class="tr">#${i + 1}</span>
       <div class="tp"><div class="tk">${esc(c.symbol.toUpperCase())} <span>· ETH</span></div><div class="tm">${mcap(c.mc)}</div>
       <div class="ts"><span>Vol<b>${c.vol ? eth(c.vol, 2) : '0'}</b></span><span>Age<b>${c.ts ? ago(now - c.ts) : '–'}</b></span></div></div></a>`;
     const html = top.map(card).join('');
     $('#track').innerHTML = html + (top.length >= 4 ? html.replace(/class="tc"/g, 'class="tc" aria-hidden="true" tabindex="-1"') : '');
     $('#track').classList.toggle('still', top.length < 4);
+    tintCards();
   };
   $('#q').addEventListener('input', (e) => { exploreState.q = e.target.value.trim(); draw(); });
   $('#filt').addEventListener('pick', (e) => { exploreState.filter = e.detail; draw(); });
@@ -837,7 +891,7 @@ function rain() {
 }
 document.addEventListener('DOMContentLoaded', () => {
   rain();
-  $('#wallet').addEventListener('click', () => connect().catch((e) => alertNote(errText(e))));
+  $('#wallet').addEventListener('click', () => (me ? walletMenu() : connect().catch((e) => alertNote(errText(e)))));
   if (NET.test) $('#netTag').textContent = NET.name + ' test';
   window.addEventListener('hashchange', route); route();
 });
