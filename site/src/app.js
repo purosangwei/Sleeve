@@ -293,7 +293,7 @@ async function pageExplore() {
     if (!top.length) { $('.strip').hidden = true; return; }
     const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" data-img="${c.meta?.image ? esc(c.meta.image) : ''}" style="--h:${hue(c.coin)};--d:${(i * 0.9).toFixed(1)}s" aria-label="${esc(c.name)}, number ${i + 1}"><div class="tb" style="${banner(c)}"></div>
       <div class="tp"><div class="tk"><span>${esc(c.symbol.toUpperCase())}<i>MARKET CAP</i></span><i>TRENDING</i></div>
-      <div class="trow"><div class="tm">${mcap(c.mc)}</div><div class="tr">#${i + 1}</div></div>
+      <div class="tmr"><div class="tm">${mcap(c.mc)}</div><div class="tr">#${i + 1}</div></div>
       <div class="ts"><span><i>24H VOL</i><b>${c.vol ? eth(c.vol, 2) : '0'} ETH</b></span><span><i>AGE</i><b>${c.ts ? ago(now - c.ts) : '–'}</b></span><em>SLEEVE</em></div></div></a>`;
     const html = top.map(card).join('');
     $('#track').innerHTML = html + (top.length >= 4 ? html.replace(/class="tc"/g, 'class="tc" aria-hidden="true" tabindex="-1"') : '');
