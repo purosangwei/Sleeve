@@ -225,6 +225,10 @@ function banner(c) {
 }
 const tints = new Map();
 function tintCards() {
+  $$('#track .tb.ti img').forEach((im) => {
+    const fit = () => im.naturalWidth && im.parentNode.classList.toggle('wide', im.naturalWidth / im.naturalHeight > 2.2);
+    if (im.complete) fit(); else im.addEventListener('load', fit, { once: true });
+  });
   // Glow each card in its own banner's main colour (images are same-origin or data: URLs, so the canvas can read them).
   $$('#track .tc').forEach((el) => {
     const src = el.dataset.img; if (!src) return;
@@ -291,7 +295,7 @@ async function pageExplore() {
     const nowS = Date.now() / 1000;
     const top = [...coins].filter((c) => shown(c, nowS)).sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
     if (!top.length) { $('.strip').hidden = true; return; }
-    const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" data-img="${c.meta?.image ? esc(c.meta.image) : ''}" style="--h:${hue(c.coin)};--d:${(i * 0.9).toFixed(1)}s" aria-label="${esc(c.name)}, number ${i + 1}"><div class="tb" style="${banner(c)}"></div>
+    const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" data-img="${c.meta?.image ? esc(c.meta.image) : ''}" style="--h:${hue(c.coin)};--d:${(i * 0.9).toFixed(1)}s" aria-label="${esc(c.name)}, number ${i + 1}">${c.meta?.image ? `<div class="tb ti"><i style="background-image:url('${esc(c.meta.image)}')"></i><img src="${esc(c.meta.image)}" alt=""></div>` : `<div class="tb" style="${banner(c)}"></div>`}
       <div class="tp"><div class="tk"><span>${esc(c.symbol.toUpperCase())}<i>MARKET CAP</i></span><i>TRENDING</i></div>
       <div class="tmr"><div class="tm">${mcap(c.mc)}</div><div class="tr">#${i + 1}</div></div>
       <div class="ts"><span><i>24H VOL</i><b>${c.vol ? eth(c.vol, 2) : '0'} ETH</b></span><span><i>AGE</i><b>${c.ts ? ago(now - c.ts) : '–'}</b></span><em>SLEEVE</em></div></div></a>`;
