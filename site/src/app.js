@@ -520,74 +520,190 @@ async function pageLaunch() {
   $('#go').addEventListener('click', doLaunch);
 }
 
+const COIN_LABEL = () => ({ [getAddress(PM)]: 'Pool', ...(NET.ladder ? { [getAddress(NET.ladder)]: 'Sell range' } : {}), '0x000000000000000000000000000000000000dEaD': 'Burned', [ZERO]: 'Burned', ...(NET.launchpad ? { [getAddress(NET.launchpad)]: 'Launchpad' } : {}) });
+const coinUi = { tf: 900, unit: 'usd', kind: 'mc', src: 'own', tab: 'trades', slip: 5 };
 async function pageCoin(addr, fresh = false) {
   if (!isAddress(addr)) { view().innerHTML = `<section class="wrap"><p class="bad">That isn't a coin address.</p></section>`; return; }
   const coin = getAddress(addr);
   view().innerHTML = `<section class="wrap"><p class="dim">Loading…</p></section>`;
   let info; // a coin launched seconds ago may not have reached every RPC node yet, so try a few times
   for (let i = 0; i < 6 && !info; i++) { try { info = await coinInfo(coin); } catch { await new Promise((r) => setTimeout(r, 1500)); } }
-  try { if (!info) throw 0; } catch { view().innerHTML = `<section class="wrap"><p class="bad">Couldn't find that coin on ${NET.name}.</p></section>`; return; }
+  if (!info) { view().innerHTML = `<section class="wrap"><p class="bad">Couldn't find that coin on ${NET.name}.</p></section>`; return; }
   const fees = await pub.readContract({ address: NET.launchpad, abi: parseAbi(['function fees() view returns (address)']), functionName: 'fees' }).catch(() => null);
   const feeBps = fees ? await pub.readContract({ address: fees, abi: FEES, functionName: 'feeBps', args: [coin] }).catch(() => null) : null;
-  const dex = NET.test ? '' : `<a href="https://dexscreener.com/ethereum/${coin}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener">GMGN</a>`;
-  const ICON = { // line-art icons; they glow and draw themselves in
+  const ICON = {
     X: '<path d="M5 5l14 14M19 5L5 19"/>',
     Telegram: '<path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/>',
     Website: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>' };
-  const share = `https://x.com/intent/post?text=${encodeURIComponent(`$${info.symbol} is live on Sleeve, quantum-safe from day one.\n\n${coin}`)}`;
-  const livePanel = fresh ? `<div class="live" role="status"><div class="lv1"><span class="xl big" data-av="${coin}" style="${logoBg(info)}">${esc(info.symbol.slice(0, 1).toUpperCase())}</span>
-      <div><div class="lvt">$${esc(info.symbol.toUpperCase())} is live</div><button type="button" class="gf ca caf" id="ca2" title="Copy">${coin}<span>Copy</span></button></div></div>
-      <p class="lvd" id="lvd"></p>
-      <div class="links">${NET.test ? `<a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>` : `<a href="https://dexscreener.com/ethereum/${coin}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener">GMGN</a><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>`}<a href="${share}" target="_blank" rel="noopener" class="btn sm">Share on X</a></div></div>` : '';
-  view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap two${fresh ? ' tight' : ''}"><div class="col">
-    <div class="head">${avatar(info.symbol, info)}<div><h1 class="ttl sm">${esc(info.name)}</h1><div class="tick">$${esc(info.symbol)}</div></div></div>
-    <p class="about" id="about"></p>
-    <button type="button" class="gf ca caf" id="copy" title="Copy the contract address">${coin}<span class="cpy">Copy</span></button>
-    <div class="outs three" aria-live="polite">
-      <div class="gf out"><span class="lbl">Market cap</span><span class="v" id="cMc">…</span></div>
-      <div class="gf out"><span class="lbl">Fee</span><span class="v">${feeBps != null ? (Number(feeBps) / 100).toFixed(1) + '%' : '…'}</span></div>
-      <div class="gf out"><span class="lbl">You hold</span><span class="v" id="cBal">–</span></div>
+  const share = `https://x.com/intent/post?text=${encodeURIComponent(`$${info.symbol} is live on Sleeve, quantum-safe from day one.\n\n${coin}\n\nhttps://q-sleeve.fun/#/coin/${coin}`)}`;
+  const ext = NET.test ? `<a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>`
+    : `<a href="https://dexscreener.com/ethereum/${coin}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener">GMGN</a><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>`;
+  const livePanel = fresh ? `<div class="live" role="status"><div class="lvt">$${esc(info.symbol.toUpperCase())} is live</div><p class="lvd" id="lvd"></p>
+      <div class="links">${ext}<a href="${share}" target="_blank" rel="noopener" class="btn sm">Share on X</a></div></div>` : '';
+  const seg = (id, opts, cur) => `<span class="seg" id="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join('')}</span>`;
+  view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap cp">
+  <header class="cph">
+    <div class="cpid">${avatar(info.symbol, info)}<div class="cpn"><div class="cpt"><h1>${esc(info.name)}</h1><span class="tick">$${esc(info.symbol.toUpperCase())}</span><span class="socials" id="socials"></span></div>
+      <div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div></div></div>
+    <div class="cps" aria-live="polite">
+      <div><span class="lbl">Market cap</span><b id="sMc">…</b></div>
+      <div><span class="lbl">24h</span><b id="sCh">…</b></div>
+      <div><span class="lbl">24h volume</span><b id="sVol">…</b></div>
+      <div><span class="lbl">Creator fees</span><b id="sFee">…</b></div>
+      <div><span class="lbl">Holders</span><b id="sHold">…</b></div>
     </div>
-    ${NET.test ? '' : `<iframe class="chart" title="Chart" src="https://dexscreener.com/ethereum/${coin}?embed=1&theme=dark&info=0&trades=0" loading="lazy"></iframe>`}
-    <div class="charts">${dex}<a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a></div>
-    <div class="socials" id="socials"></div>
-    <div class="bb" id="bb" hidden><span class="lbl">Holder buyback</span><span id="bbv"></span><button type="button" class="lnk" id="bbGo" hidden>Burn now</button></div>
-    <div class="chartw" id="chartw"><div class="chhead"><span class="lbl">Market cap</span><span class="chv" id="chv"></span></div><svg id="ch" viewBox="0 0 640 200" preserveAspectRatio="none" aria-label="Market cap chart"></svg><p class="dim small" id="chnote">Loading trades…</p></div>
-    <div class="trades"><div class="trow thead"><span>Type</span><span>ETH</span><span>Coins</span><span>Market cap</span><span class="hide-s">Wallet</span><span>Age</span></div><div id="tlist"></div></div>
-  </div>
-  <aside class="col side trade">
-    <div class="grid">
-      <div class="gf c6" role="group" aria-label="Side"><span class="row1 tg" id="side"><button type="button" class="val" data-v="buy" aria-pressed="true">Buy</button><button type="button" class="val" data-v="sell" aria-pressed="false">Sell</button></span></div>
-      <label class="gf c6"><span class="lbl" id="amtL">You pay</span><span class="row1"><input class="val hug" id="amt" inputmode="decimal" value="0.05"><span class="u sm" id="amtU">ETH</span></span><span class="hint" id="amtH"></span></label>
-      <div class="gf c6 out"><span class="lbl">You get about</span><span class="v" id="get">–</span><span class="hint">5% slippage allowed</span></div>
+  </header>
+  <div class="cpg">
+    <div class="cpl">
+      <div class="chcard">
+        <div class="chbar">${seg('cKind', [['mc', 'Market cap'], ['price', 'Price']], coinUi.kind)}${seg('cUnit', [['usd', 'USD'], ['eth', 'ETH']], coinUi.unit)}
+          <span class="sp"></span>${seg('cTf', [[60, '1m'], [300, '5m'], [900, '15m'], [3600, '1h'], [14400, '4h']], coinUi.tf)}${NET.test ? '' : seg('cSrc', [['own', 'Sleeve'], ['dex', 'DexScreener']], coinUi.src)}</div>
+        <div class="chbody" id="chbody"><svg id="cnd" viewBox="0 0 800 340" preserveAspectRatio="none" aria-label="Chart"></svg><div class="chtip" id="chtip" hidden></div><p class="dim small chn" id="chnote">Loading trades…</p></div>
+      </div>
+      <div class="tabs" role="tablist" id="ctabs">
+        <button type="button" role="tab" data-v="trades">Trades</button><button type="button" role="tab" data-v="holders">Holders <i id="hN"></i></button>
+        <button type="button" role="tab" data-v="mine">Your trades</button><button type="button" role="tab" data-v="top">Top traders</button></div>
+      <div id="tabv" class="tabv"></div>
     </div>
-    <div class="acts"><button type="button" class="btn" id="trade">Buy</button><span role="status" id="tnote" class="dim"></span></div>
-  </aside></section>`;
-  const root = view(); glowCells(root); toggles(root);
-  $('#ca2')?.addEventListener('click', () => { navigator.clipboard?.writeText(coin); $('#ca2 span').textContent = 'Copied'; setTimeout(() => $('#ca2') && ($('#ca2 span').textContent = 'Copy'), 1200); });
+    <aside class="cpr">
+      <div class="tpanel">
+        <div class="tph">${seg('side', [['buy', 'Buy'], ['sell', 'Sell']], 'buy')}<span class="sp"></span>
+          <div class="sortw"><button type="button" class="chip" id="slipB" aria-haspopup="true" aria-expanded="false" title="Slippage">Slippage <b id="slipV">${coinUi.slip}%</b></button>
+          <div class="menu2" id="slipM" hidden>${[1, 3, 5, 10, 20].map((v) => `<button type="button" data-v="${v}">${v}%</button>`).join('')}</div></div></div>
+        <label class="gf tbox"><span class="lbl" id="amtL">You pay</span><span class="row1"><input class="val" id="amt" inputmode="decimal" value="0.05" aria-labelledby="amtL"><span class="u sm" id="amtU">ETH</span></span>
+          <span class="hint" id="balL">Balance –</span></label>
+        <div class="qk" id="qk"></div>
+        <div class="gf tbox out"><span class="lbl">You receive</span><span class="v" id="get">–</span></div>
+        <dl class="tdl"><div><dt>Minimum received</dt><dd id="minR">–</dd></div><div><dt>Price impact</dt><dd id="imp">–</dd></div><div><dt>Fee</dt><dd>${feeBps != null ? (Number(feeBps) / 100).toFixed(1) + '%' : '–'}</dd></div></dl>
+        <button type="button" class="btn wide" id="trade">Buy</button><p role="status" id="tnote" class="dim small"></p>
+      </div>
+      <div class="cinfo">
+        <p class="about" id="about"></p>
+        <div class="charts">${ext}</div>
+        <dl class="tdl"><div><dt>You hold</dt><dd id="cBal">–</dd></div><div><dt>Contract</dt><dd><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">${short(coin)}</a></dd></div></dl>
+        <div class="bb" id="bb" hidden><span class="lbl">Holder buyback</span><span id="bbv"></span><button type="button" class="lnk" id="bbGo" hidden>Burn now</button></div>
+      </div>
+    </aside>
+  </div></section>`;
+  const root = view(); glowCells(root);
+  const segPick = (id, fn) => $(id)?.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); fn(b.dataset.v); });
+  const segVal = (id) => $(id).querySelector('[aria-pressed="true"]').dataset.v;
+  let trades = [], loaded = false;
+  const redraw = () => drawCandles(info, trades);
+  segPick('#cKind', (v) => { coinUi.kind = v; redraw(); });
+  segPick('#cUnit', (v) => { coinUi.unit = v; redraw(); });
+  segPick('#cTf', (v) => { coinUi.tf = +v; redraw(); });
+  segPick('#cSrc', (v) => { coinUi.src = v; showSrc(); });
+  function showSrc() {
+    const dex = coinUi.src === 'dex', body = $('#chbody');
+    $$('#cKind,#cUnit,#cTf').forEach((x) => (x.style.visibility = dex ? 'hidden' : ''));
+    body.querySelector('iframe')?.remove(); $('#cnd').style.display = dex ? 'none' : '';
+    if (dex) body.insertAdjacentHTML('afterbegin', `<iframe class="chart" title="DexScreener chart" src="https://dexscreener.com/ethereum/${coin}?embed=1&theme=dark&info=0&trades=0"></iframe>`);
+    else redraw();
+  }
+  if (coinUi.src === 'dex' && !NET.test) showSrc();
+  // tabs
+  const setTab = (v) => { coinUi.tab = v; $$('#ctabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === v))); drawTab(); };
+  $('#ctabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setTab(b.dataset.v); });
+  let holders = null;
+  async function drawTab() {
+    const v = $('#tabv'); if (!v) return; const now = Date.now() / 1000;
+    if (coinUi.tab === 'holders') {
+      if (!holders) { v.innerHTML = '<p class="dim small pad">Loading holders…</p>'; return; }
+      const lab = COIN_LABEL(), sup = Number(formatEther(info.supply));
+      v.innerHTML = `<div class="lrow lh"><span>#</span><span>Wallet</span><span>Share</span><span>Amount</span></div>` + holders.slice(0, 50).map(([a, b], i) => {
+        const p = Number(formatEther(b)) / sup * 100;
+        return `<a class="lrow" href="${NET.explorer}/token/${coin}?a=${a}" target="_blank" rel="noopener"><span class="dim2">${i + 1}</span><span>${lab[a] ? `<i class="tag">${lab[a]}</i>` : short(a)}${me && a === me ? ' <i class="tag you">You</i>' : ''}</span>
+          <span><i class="bar"><i style="width:${Math.min(100, p).toFixed(2)}%"></i></i>${p.toFixed(2)}%</span><span>${big(coinsOf(b))}</span></a>`;
+      }).join('');
+      return;
+    }
+    const withWho = trades.filter((t) => t.who !== undefined);
+    if (coinUi.tab === 'top') {
+      const by = new Map();
+      for (const t of withWho) { if (!t.who) continue; const r = by.get(t.who) || { buy: 0n, sell: 0n, n: 0 }; t.buy ? (r.buy += t.eth) : (r.sell += t.eth); r.n++; by.set(t.who, r); }
+      const rows = [...by].map(([w, r]) => ({ w, ...r, pnl: r.sell - r.buy })).sort((a, b) => (b.buy + b.sell > a.buy + a.sell ? 1 : -1)).slice(0, 25);
+      v.innerHTML = rows.length ? `<div class="lrow lt lh"><span>Wallet</span><span>Bought</span><span>Sold</span><span>Net ETH</span><span class="hide-s">Trades</span></div>` + rows.map((r) =>
+        `<a class="lrow lt" href="${NET.explorer}/address/${r.w}" target="_blank" rel="noopener"><span>${short(r.w)}${me && r.w === me ? ' <i class="tag you">You</i>' : ''}</span><span>${eth(r.buy, 3)}</span><span>${eth(r.sell, 3)}</span>
+         <span class="${r.pnl >= 0n ? 'good' : 'bad'}">${r.pnl >= 0n ? '+' : '−'}${eth(r.pnl < 0n ? -r.pnl : r.pnl, 3)}</span><span class="hide-s dim2">${r.n}</span></a>`).join('') : '<p class="dim small pad">Loading traders…</p>';
+      return;
+    }
+    let list = trades.slice().reverse();
+    if (coinUi.tab === 'mine') { if (!me) { v.innerHTML = '<p class="dim small pad"><button type="button" class="lnk" id="tcon">Connect</button> to see your trades.</p>'; $('#tcon').onclick = () => connect().then(drawTab).catch((e) => alertNote(errText(e))); return; } list = list.filter((t) => t.who === me); }
+    list = list.slice(0, 60);
+    v.innerHTML = list.length ? `<div class="lrow ltr lh"><span>Type</span><span>ETH</span><span>${esc(info.symbol.toUpperCase())}</span><span>Market cap</span><span class="hide-s">Wallet</span><span>Age</span></div>` + list.map((t) =>
+      `<a class="lrow ltr" href="${NET.explorer}/tx/${t.tx}" target="_blank" rel="noopener"><span class="${t.buy ? 'good' : 'bad'}">${t.buy ? 'Buy' : 'Sell'}</span><span>${eth(t.eth, 4)}</span><span>${big(coinsOf(t.coins))}</span><span>${mcap(t.mc)}</span>
+       <span class="hide-s dim2">${t.who ? short(t.who) : '…'}</span><span class="dim2">${ago(now - t.ts)}</span></a>`).join('') : `<p class="dim small pad">${!loaded ? 'Loading trades…' : coinUi.tab === 'mine' ? 'No trades from this wallet yet.' : 'No trades yet.'}</p>`;
+  }
+  setTab(coinUi.tab === 'holders' || coinUi.tab === 'top' || coinUi.tab === 'mine' ? coinUi.tab : 'trades');
+  // copy + metadata
+  $('#copy').addEventListener('click', () => { navigator.clipboard?.writeText(coin); const c = $('#copy'); c.classList.add('ok'); setTimeout(() => c.classList.remove('ok'), 1200); alertNote('Contract address copied'); });
   info.metaP?.then((m) => {
     if (!m || !$('#about')) return;
-    $('#about').textContent = m.description;
-    if ($('#lvd')) $('#lvd').textContent = m.description;
+    $('#about').textContent = m.description; if ($('#lvd')) $('#lvd').textContent = m.description;
     if (m.image) document.querySelectorAll(`[data-av="${coin}"]`).forEach((el) => { el.innerHTML = `<img src="${esc(m.image)}" alt="">`; });
     const L = [['X', m.twitter], ['Telegram', m.telegram], ['Website', m.website]].filter((x) => x[1]);
-    const icons = L.map(([t, u], i) => `<a class="soc" href="${esc(u)}" target="_blank" rel="noopener nofollow" aria-label="${t}" title="${t}" style="--d:${i * 0.15}s"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">${ICON[t]}</svg></a>`).join('');
-    if ($('#socials')) $('#socials').innerHTML = icons;
-    const lv = document.querySelector('.live .links'); if (lv) lv.insertAdjacentHTML('afterbegin', icons);
+    $('#socials').innerHTML = L.map(([t, u], i) => `<a class="soc" href="${esc(u)}" target="_blank" rel="noopener nofollow" aria-label="${t}" title="${t}" style="--d:${i * 0.15}s"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${ICON[t]}</svg></a>`).join('');
   });
-  const amt = $('#amt'), hug = () => { amt.style.width = `calc(${Math.max(1, amt.value.length)}ch + 3px)`; }; hug();
-  let bal = 0n, quoteOut = 0n, qseq = 0;
-  const side = () => picked($('#side'));
+  // trade panel
+  const amt = $('#amt');
+  let bal = 0n, ethBal = 0n, quoteOut = 0n, qseq = 0, spot = 0n;
+  const side = () => segVal('#side');
+  const slipB = $('#slipB'), slipM = $('#slipM');
+  slipB.addEventListener('click', () => { slipM.hidden = !slipM.hidden; slipB.setAttribute('aria-expanded', String(!slipM.hidden)); });
+  slipM.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; coinUi.slip = +b.dataset.v; $('#slipV').textContent = coinUi.slip + '%'; slipM.hidden = true; slipB.setAttribute('aria-expanded', 'false'); quote(); });
+  function paintBal() {
+    const buy = side() === 'buy';
+    $('#balL').textContent = me ? `Balance ${buy ? eth(ethBal, 4) + ' ETH' : big(coinsOf(bal)) + ' $' + info.symbol.toUpperCase()}` : 'Balance: connect a wallet';
+  }
+  function paintSide() {
+    const buy = side() === 'buy';
+    $('#amtL').textContent = buy ? 'You pay' : 'You sell'; $('#amtU').textContent = buy ? 'ETH' : '$' + info.symbol.toUpperCase();
+    $('#trade').textContent = buy ? 'Buy' : 'Sell'; $('#trade').classList.toggle('sellb', !buy);
+    $('#qk').innerHTML = (buy ? ['0.01', '0.05', '0.1', '0.5'].map((v) => `<button type="button" data-v="${v}">${v} ETH</button>`) : ['25%', '50%', '75%', '100%'].map((v) => `<button type="button" data-v="${v}">${v === '100%' ? 'Max' : v}</button>`)).join('');
+    amt.value = buy ? '0.05' : '50%'; paintBal(); quote();
+  }
+  $('#qk').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { amt.value = b.dataset.v; quote(); } });
+  segPick('#side', paintSide);
+  function amountIn() {
+    const s = amt.value.trim();
+    if (side() === 'sell' && s.endsWith('%')) return bal * BigInt(Math.round(Math.min(100, parseFloat(s) || 0) * 100)) / 10000n;
+    try { return parseEther(s || '0'); } catch { return 0n; }
+  }
+  async function quote() {
+    const my = ++qseq, a = amountIn(), buy = side() === 'buy';
+    const clear = (t) => { quoteOut = 0n; setOut($('#get'), t); $('#minR').textContent = '–'; $('#imp').textContent = '–'; };
+    if (!a) return clear('–');
+    try {
+      const { result } = await pub.simulateContract({ address: NET.quoter, abi: QT, functionName: 'quoteExactInputSingle',
+        args: [{ poolKey: keyOf(coin), zeroForOne: buy, exactAmount: a, hookData: '0x' }], account: me || ZERO });
+      if (my !== qseq) return;
+      quoteOut = result[0];
+      const min = quoteOut * BigInt(100 * (100 - coinUi.slip)) / 10000n, sym = ' $' + info.symbol.toUpperCase();
+      setOut($('#get'), buy ? big(coinsOf(quoteOut)) + sym : eth(quoteOut, 5) + ' ETH');
+      $('#minR').textContent = buy ? big(coinsOf(min)) + sym : eth(min, 5) + ' ETH';
+      if (spot) { // spot = market cap in wei for the whole supply; compare what you get with the price before the trade
+        const fair = buy ? Number(a) * Number(info.supply) / Number(spot) : Number(a) * Number(spot) / Number(info.supply);
+        const imp = Math.max(0, 1 - Number(quoteOut) / fair) * 100; const el = $('#imp');
+        el.textContent = imp < 0.01 ? '<0.01%' : imp.toFixed(2) + '%'; el.className = imp > 15 ? 'bad' : imp > 5 ? 'warm' : '';
+      }
+    } catch { if (my === qseq) clear('Too big for the pool'); }
+  }
+  let qt; amt.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(quote, 200); });
+  const tn = (t, cls = 'dim small') => { const n = $('#tnote'); n.textContent = t; n.className = cls; };
   async function refresh() {
-    if (!$('#cMc')) return;
-    try { await ethUsdP; setOut($('#cMc'), mcap(await mcOf(info))); } catch {}
-    if (me) { bal = await pub.readContract({ address: coin, abi: ERC20, functionName: 'balanceOf', args: [me] }); if ($('#cBal')) setOut($('#cBal'), big(coinsOf(bal))); }
+    if (!$('#sMc')) return;
+    try { await ethUsdP; spot = await mcOf(info); setOut($('#sMc'), mcap(spot)); } catch {}
+    if (me) {
+      [bal, ethBal] = await Promise.all([pub.readContract({ address: coin, abi: ERC20, functionName: 'balanceOf', args: [me] }), pub.getBalance({ address: me })]);
+      if ($('#cBal')) $('#cBal').textContent = big(coinsOf(bal)) + (spot ? ` · ${mcap(bal * spot / info.supply)}` : '');
+      paintBal();
+    }
     if (NET.buyback && $('#bb')) try {
       const [pot, burned, last] = await Promise.all(['pot', 'burned', 'lastBurn'].map((f) => pub.readContract({ address: NET.buyback, abi: BB, functionName: f, args: [coin] })));
       if (pot || burned) {
         $('#bb').hidden = false;
         $('#bbv').textContent = `${big(coinsOf(burned))} burned${pot ? ` · ${(Number(pot) / 1e18).toFixed(4)} ETH waiting` : ''}`;
-        // Sleeve's keeper burns the pot regularly; anyone can step in once it has gone 3 days without a burn.
         $('#bbGo').hidden = pot < 2000000000000000n || Date.now() / 1000 < Number(last) + 3 * 86400;
       }
     } catch {}
@@ -597,42 +713,15 @@ async function pageCoin(addr, fresh = false) {
     try {
       const { result } = await pub.simulateContract({ address: NET.buyback, abi: BB, functionName: 'burn', args: [coin, 0n], account: me });
       await send({ address: NET.buyback, abi: BB, functionName: 'burn', args: [coin, result * 99n / 100n] }); b.textContent = 'Burned'; refresh();
-    }
-    catch (e) { b.textContent = 'Burn now'; b.disabled = false; }
+    } catch { b.textContent = 'Burn now'; b.disabled = false; }
   });
-  function amountIn() {
-    const s = amt.value.trim();
-    if (side() === 'sell' && s.endsWith('%')) return bal * BigInt(Math.round(Math.min(100, parseFloat(s) || 0) * 100)) / 10000n;
-    try { return parseEther(s || '0'); } catch { return 0n; }
-  }
-  async function quote() {
-    const my = ++qseq, a = amountIn(), buy = side() === 'buy';
-    if (!a) { quoteOut = 0n; return setOut($('#get'), '–'); }
-    try {
-      const { result } = await pub.simulateContract({ address: NET.quoter, abi: QT, functionName: 'quoteExactInputSingle',
-        args: [{ poolKey: keyOf(coin), zeroForOne: buy, exactAmount: a, hookData: '0x' }], account: me || ZERO });
-      if (my !== qseq) return;
-      quoteOut = result[0]; setOut($('#get'), buy ? `${big(coinsOf(quoteOut))} $${info.symbol}` : `${eth(quoteOut, 5)} ETH`);
-    } catch { if (my === qseq) { quoteOut = 0n; setOut($('#get'), 'Too big for the pool'); } }
-  }
-  function paintSide() {
-    const buy = side() === 'buy';
-    $('#amtL').textContent = buy ? 'You pay' : 'You sell'; $('#amtU').textContent = buy ? 'ETH' : '$' + info.symbol;
-    $('#trade').textContent = buy ? 'Buy' : 'Sell';
-    $('#amtH').innerHTML = buy ? '' : '<button type="button" class="lnk" data-p="50%">Half</button> <button type="button" class="lnk" data-p="100%">All</button>';
-    amt.value = buy ? '0.05' : '50%'; hug(); quote();
-  }
-  $('#amtH').addEventListener('click', (e) => { const p = e.target.dataset.p; if (p) { amt.value = p; hug(); quote(); } });
-  $('#side').addEventListener('pick', paintSide);
-  let qt; amt.addEventListener('input', () => { hug(); clearTimeout(qt); qt = setTimeout(quote, 200); });
-  $('#copy').addEventListener('click', () => { navigator.clipboard?.writeText(coin); $('#copy .cpy').textContent = 'Copied'; setTimeout(() => $('#copy') && ($('#copy .cpy').textContent = 'Copy'), 1200); });
-  const tn = (t, cls = 'dim') => { const n = $('#tnote'); n.textContent = t; n.className = cls; };
   $('#trade').addEventListener('click', async () => {
     const b = $('#trade'); b.disabled = true; tn('');
     try {
       await connect(); await refresh();
       const buy = side() === 'buy', a = amountIn();
       if (!a) throw new Error('Enter an amount.');
+      if (buy && a > ethBal) throw new Error('Not enough ETH in this wallet.');
       await quote(); if (!quoteOut) throw new Error('No quote for that amount.');
       if (!buy && a > bal) throw new Error('You don\'t hold that many.');
       if (!buy) {
@@ -640,7 +729,7 @@ async function pageCoin(addr, fresh = false) {
         const [al, exp] = await pub.readContract({ address: PERMIT2, abi: P2, functionName: 'allowance', args: [me, coin, NET.router] });
         if (al < a || exp < Date.now() / 1000 + 600) { tn('Approve the router in your wallet…'); await send({ address: PERMIT2, abi: P2, functionName: 'approve', args: [coin, NET.router, maxUint160, Math.floor(Date.now() / 1000) + 30 * 86400] }); }
       }
-      const min = quoteOut * 95n / 100n;
+      const min = quoteOut * BigInt(100 * (100 - coinUi.slip)) / 10000n;
       const swap = encodeAbiParameters([{ type: 'tuple', components: [{ ...KEY_T, name: 'poolKey' }, { name: 'zeroForOne', type: 'bool' }, { name: 'amountIn', type: 'uint128' }, { name: 'amountOutMinimum', type: 'uint128' }, { name: 'hookData', type: 'bytes' }] }],
         [{ poolKey: keyOf(coin), zeroForOne: buy, amountIn: a, amountOutMinimum: min, hookData: '0x' }]);
       const [payC, getC] = buy ? [ZERO, coin] : [coin, ZERO];
@@ -649,12 +738,44 @@ async function pageCoin(addr, fresh = false) {
       const input = encodeAbiParameters([{ type: 'bytes' }, { type: 'bytes[]' }], ['0x060c0f', [swap, settle, take]]);
       tn('Confirm in your wallet…');
       await send({ address: NET.router, abi: UR, functionName: 'execute', args: ['0x10', [input], BigInt(Math.floor(Date.now() / 1000) + 600)], value: buy ? a : 0n });
-      tn('Done.', 'good'); await refresh(); quote(); tradesFor(info);
-    } catch (e) { tn(errText(e), 'bad'); }
+      tn('Done.', 'good small'); await refresh(); quote(); load();
+    } catch (e) { tn(errText(e), 'bad small'); }
     b.disabled = false;
   });
-  await refresh(); quote(); tradesFor(info);
-  const iv = setInterval(() => { if (!location.hash.includes(coin)) return clearInterval(iv); refresh(); tradesFor(info); }, 15000);
+  // data
+  async function stats() {
+    const cut = Date.now() / 1000 - 86400, recent = trades.filter((t) => t.ts >= cut);
+    const before = [...trades].reverse().find((t) => t.ts < cut), base = before ? before.mc : trades[0]?.mc;
+    if (spot && base) { const ch = (Number(spot) / Number(base) - 1) * 100; const el = $('#sCh'); el.textContent = `${ch >= 0 ? '+' : ''}${ch.toFixed(1)}%`; el.className = ch >= 0 ? 'good' : 'bad'; }
+    else $('#sCh').textContent = '–';
+    const vol = recent.reduce((s, t) => s + t.eth, 0n); $('#sVol').textContent = ethUsd ? '$' + Math.round(Number(formatEther(vol)) * ethUsd).toLocaleString('en-GB') : eth(vol, 3) + ' ETH';
+  }
+  async function creatorFees() {
+    if (!NET.fees) return $('#sFee').textContent = '–';
+    try {
+      const ev = parseAbi(['event Collected(address indexed coin, uint256 total, uint256 platform, uint256 research, uint256 alarm, uint256 creator)'])[0];
+      const from = trades.length ? trades[0].block : NET.fromBlock || 0n, head = await pub.getBlockNumber(); let sum = 0n;
+      for (let lo = from; lo <= head; lo += 9001n) { const hi = lo + 9000n < head ? lo + 9000n : head; const got = await pub.getLogs({ address: NET.fees, event: ev, args: { coin }, fromBlock: lo, toBlock: hi }); for (const l of got) sum += l.args.creator; }
+      const [, bps] = await pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'coins', args: [coin] });
+      const pend = await pub.readContract({ address: NET.launchpad, abi: LPF, functionName: 'pending', args: [coin] });
+      sum += pend * BigInt(bps) / BigInt(100 + 30 + Number(bps));
+      $('#sFee').textContent = ethUsd ? '$' + Math.round(Number(formatEther(sum)) * ethUsd).toLocaleString('en-GB') : eth(sum, 3) + ' ETH';
+      $('#sFee').title = eth(sum, 4) + ' ETH';
+    } catch { $('#sFee').textContent = '–'; }
+  }
+  async function loadHolders() {
+    try { holders = await holdersOf(info, trades[0]?.block); $('#sHold').textContent = String(holders.length); $('#hN').textContent = holders.length; if (coinUi.tab === 'holders') drawTab(); } catch { $('#sHold').textContent = '–'; }
+  }
+  async function load() {
+    try {
+      await ethUsdP; trades = await loadTrades(info); loaded = true; redraw(); stats(); drawTab();
+      await whoOf(trades, () => { if (coinUi.tab !== 'holders') drawTab(); });
+    } catch { if ($('#chnote')) $('#chnote').textContent = "Couldn't load trades right now."; }
+  }
+  paintSide();
+  await refresh(); quote(); await load(); creatorFees(); loadHolders();
+  const iv = setInterval(() => { if (!location.hash.includes(coin)) return clearInterval(iv); refresh(); load(); }, 15000);
+  const hv = setInterval(() => { if (!location.hash.includes(coin)) return clearInterval(hv); loadHolders(); creatorFees(); }, 120000);
 }
 
 // ---------- trades: the pool's own Swap events from Uniswap's PoolManager ----------
@@ -673,6 +794,13 @@ async function launchBlock(coin) {
   }
   return head - 50000n;
 }
+// Block times: one real timestamp per load, then 12 s per block back from it (close enough for candles and "ago").
+let headTs = null;
+async function tsOfBlock(b) {
+  const now = Date.now();
+  if (!headTs || now - headTs.at > 30000) { const blk = await pub.getBlock(); headTs = { n: blk.number, ts: Number(blk.timestamp), at: now }; }
+  return headTs.ts - Number(headTs.n - b) * 12;
+}
 async function loadTrades(info) {
   const coin = info.coin, id = poolId(coin);
   let st = tradeCache.get(coin);
@@ -688,40 +816,87 @@ async function loadTrades(info) {
     }
     st.from = hi + 1n;
   }
+  for (const t of st.trades) t.ts ??= await tsOfBlock(t.block);
   return st.trades;
 }
-function drawChart(trades) {
-  const svg = $('#ch'); if (!svg) return;
-  if (trades.length < 2) { svg.innerHTML = ''; $('#chnote').textContent = trades.length ? 'One trade so far' : 'No trades yet'; return; }
-  $('#chnote').textContent = '';
-  const W = 640, H = 200, pad = 8, vals = trades.map((t) => Number(formatEther(t.mc)));
-  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo || hi * 0.05 || 1;
-  const pts = vals.map((v, i) => [pad + (i / (vals.length - 1)) * (W - pad * 2), H - pad - ((v - lo) / span) * (H - pad * 2 - 18)]);
-  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  const last = pts[pts.length - 1], up = vals[vals.length - 1] >= vals[0];
-  const grid = [0.25, 0.5, 0.75].map((g) => `<line x1="0" x2="${W}" y1="${H * g}" y2="${H * g}" class="gl"/>`).join('');
-  svg.innerHTML = `<defs><linearGradient id="chg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3D7BFF" stop-opacity=".45"/><stop offset="1" stop-color="#3D7BFF" stop-opacity="0"/></linearGradient>
-    <filter id="chglow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-    ${grid}<path d="${line} L${last[0]} ${H} L${pts[0][0]} ${H} Z" fill="url(#chg)"/>
-    <path d="${line}" class="cl${up ? '' : ' dn'}" filter="url(#chglow)"/><circle cx="${last[0]}" cy="${last[1]}" r="4" class="cdot${up ? '' : ' dn'}"/>`;
-  $('#chv').textContent = mcap(trades[trades.length - 1].mc);
+// Who made each trade: the transaction's sender. Looked up a few at a time, newest first, and kept.
+const whoCache = new Map();
+async function whoOf(trades, onBatch) {
+  const todo = [...trades].reverse().filter((t) => t.who === undefined);
+  for (let i = 0; i < todo.length; i += 12) {
+    await Promise.all(todo.slice(i, i + 12).map(async (t) => {
+      if (!whoCache.has(t.tx)) whoCache.set(t.tx, pub.getTransaction({ hash: t.tx }).then((x) => getAddress(x.from)).catch(() => null));
+      t.who = await whoCache.get(t.tx);
+    }));
+    onBatch?.();
+  }
 }
-async function drawTrades(trades) {
-  const list = $('#tlist'); if (!list) return;
-  const recent = trades.slice(-25).reverse(), now = Date.now() / 1000;
-  const rows = await Promise.all(recent.map(async (t) => {
-    t.ts ??= await timeOf(t.block).catch(() => 0);
-    t.who ??= await pub.getTransaction({ hash: t.tx }).then((x) => x.from).catch(() => null);
-    return t;
-  }));
-  if (!$('#tlist')) return;
-  list.innerHTML = rows.length ? rows.map((t) => `<a class="trow" href="${NET.explorer}/tx/${t.tx}" target="_blank" rel="noopener">
-    <span class="${t.buy ? 'good' : 'bad'}">${t.buy ? 'Buy' : 'Sell'}</span><span>${eth(t.eth, 4)}</span><span>${big(coinsOf(t.coins))}</span><span>${mcap(t.mc)}</span>
-    <span class="hide-s dim2">${t.who ? short(t.who) : '–'}</span><span class="dim2">${t.ts ? ago(now - t.ts) : '–'}</span></a>`).join('') : '<p class="dim small pad">No trades yet.</p>';
+// Holders from the coin's own Transfer events since launch.
+const EV_XFER = parseAbi(['event Transfer(address indexed from, address indexed to, uint256 value)'])[0];
+const holderCache = new Map();
+async function holdersOf(info, fromBlock) {
+  let st = holderCache.get(info.coin);
+  if (!st) { st = { from: fromBlock ?? await launchBlock(info.coin), bal: new Map() }; holderCache.set(info.coin, st); }
+  const head = await pub.getBlockNumber();
+  for (let lo = st.from; lo <= head; lo += 9001n) {
+    const hi = lo + 9000n < head ? lo + 9000n : head;
+    let got; for (let i = 0; i < 3 && !got; i++) got = await pub.getLogs({ address: info.coin, event: EV_XFER, fromBlock: lo, toBlock: hi }).catch(() => null);
+    if (!got) break;
+    for (const l of got) {
+      const f = getAddress(l.args.from), t = getAddress(l.args.to), v = l.args.value;
+      if (f !== ZERO) st.bal.set(f, (st.bal.get(f) || 0n) - v);
+      st.bal.set(t, (st.bal.get(t) || 0n) + v);
+    }
+    st.from = hi + 1n;
+  }
+  return [...st.bal].filter(([a, b]) => b > 0n && a !== ZERO).sort((a, b) => (b[1] > a[1] ? 1 : -1));
 }
-async function tradesFor(info) {
-  try { await ethUsdP; const tr = await loadTrades(info); drawChart(tr); await drawTrades(tr); }
-  catch { if ($('#chnote')) $('#chnote').textContent = "Couldn't load trades right now."; }
+// Candles from the pool's own trades: each bucket opens where the last one closed.
+function drawCandles(info, trades) {
+  const svg = $('#cnd'); if (!svg || svg.style.display === 'none') return;
+  const note = $('#chnote');
+  if (!trades.length) { svg.innerHTML = ''; note.textContent = 'No trades yet'; return; }
+  note.textContent = '';
+  const usd = coinUi.unit === 'usd' && ethUsd, sup = Number(formatEther(info.supply));
+  const val = (mc) => { let v = Number(formatEther(mc)); if (coinUi.kind === 'price') v /= sup; return usd ? v * ethUsd : v; };
+  const tf = coinUi.tf, B = [];
+  let prev = val(trades[0].mc);
+  for (const t of trades) {
+    const k = Math.floor(t.ts / tf) * tf, v = val(t.mc);
+    let c = B[B.length - 1];
+    if (!c || c.t !== k) { c = { t: k, o: prev, h: Math.max(prev, v), l: Math.min(prev, v), c: v, vol: 0 }; B.push(c); }
+    c.h = Math.max(c.h, v); c.l = Math.min(c.l, v); c.c = v; c.vol += Number(formatEther(t.eth)); prev = v;
+  }
+  // fill quiet gaps with flat candles so time reads evenly, then keep the last 90
+  const F = []; for (const c of B) { const p = F[F.length - 1]; if (p) for (let t = p.t + tf; t < c.t && F.length < 5000; t += tf) F.push({ t, o: p.c, h: p.c, l: p.c, c: p.c, vol: 0, flat: 1 }); F.push(c); }
+  const C = F.slice(-90), W = 800, H = 340, R = 74, T = 14, Bm = 44, VH = 36;
+  let lo = Math.min(...C.map((c) => c.l)), hi = Math.max(...C.map((c) => c.h)); const pad = (hi - lo) * 0.08 || hi * 0.05 || 1; lo -= pad; hi += pad;
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - Bm - VH);
+  const n = C.length, step = (W - R - 8) / Math.max(n, 30), bw = Math.max(2, Math.min(14, step * 0.66)), x = (i) => 8 + step * (i + 0.5) + (Math.max(n, 30) - n) * step;
+  const maxV = Math.max(...C.map((c) => c.vol)) || 1;
+  const fmt = (v) => { const p = usd ? '$' : ''; const s = usd ? '' : ' Ξ';
+    if (coinUi.kind === 'price') return p + (v < 0.0001 ? v.toExponential(2) : v.toPrecision(3)) + s;
+    return p + (v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : v.toFixed(usd ? 0 : 2)) + s; };
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((g) => lo + (hi - lo) * g);
+  const grid = ticks.map((v) => `<line x1="0" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${W - R + 8}" y="${y(v) + 4}" class="ax">${fmt(v)}</text>`).join('');
+  const lab = (t) => { const d = new Date(t * 1000); return tf >= 14400 ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + d.getHours() + 'h' : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); };
+  const every = Math.max(1, Math.ceil(n / 6)), xl = C.map((c, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 8}" class="ax" text-anchor="middle">${lab(c.t)}</text>`)).join('');
+  const bars = C.map((c, i) => { const up = c.c >= c.o, cls = c.flat ? 'cf' : up ? 'cu' : 'cd';
+    const top = y(Math.max(c.o, c.c)), h = Math.max(1.2, Math.abs(y(c.o) - y(c.c)));
+    const vh = c.vol / maxV * VH;
+    return `<g class="${cls}" data-i="${i}"><line x1="${x(i)}" x2="${x(i)}" y1="${y(c.h)}" y2="${y(c.l)}"/><rect x="${x(i) - bw / 2}" y="${top}" width="${bw}" height="${h}" rx="1"/>${vh ? `<rect class="vb" x="${x(i) - bw / 2}" y="${H - Bm - vh + 18}" width="${bw}" height="${vh}"/>` : ''}</g>`; }).join('');
+  const last = C[n - 1], ly = y(last.c);
+  svg.innerHTML = `${grid}${xl}${bars}<line x1="0" x2="${W - R}" y1="${ly}" y2="${ly}" class="lastl"/><rect x="${W - R + 2}" y="${ly - 10}" width="${R - 4}" height="20" rx="4" class="lastb"/><text x="${W - R + 8}" y="${ly + 4}" class="lastt">${fmt(last.c)}</text>
+    <line id="cx" class="cx" y1="${T}" y2="${H - Bm}" x1="-10" x2="-10"/>`;
+  const tip = $('#chtip');
+  svg.onmousemove = (e) => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
+    const i = Math.round((px - 8 - (Math.max(n, 30) - n) * step) / step - 0.5); const c = C[i];
+    if (!c) { tip.hidden = true; return; }
+    $('#cx').setAttribute('x1', x(i)); $('#cx').setAttribute('x2', x(i));
+    tip.hidden = false; tip.innerHTML = `<span>${lab(c.t)}</span> O <b>${fmt(c.o)}</b> H <b>${fmt(c.h)}</b> L <b>${fmt(c.l)}</b> C <b class="${c.c >= c.o ? 'good' : 'bad'}">${fmt(c.c)}</b> Vol <b>${c.vol.toFixed(3)} Ξ</b>`;
+  };
+  svg.onmouseleave = () => { tip.hidden = true; $('#cx')?.setAttribute('x1', -10); $('#cx')?.setAttribute('x2', -10); };
 }
 
 // ---------- fees: what a wallet and its linked accounts are owed ----------
