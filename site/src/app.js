@@ -227,7 +227,7 @@ const tints = new Map();
 function tintCards() {
   // Glow each card in its own banner's main colour (images are same-origin or data: URLs, so the canvas can read them).
   $$('#track .tc').forEach((el) => {
-    const src = el.querySelector('.tl img')?.getAttribute('src'); if (!src) return;
+    const src = el.dataset.img; if (!src) return;
     const set = (h) => el.style.setProperty('--h', h);
     if (tints.has(src)) return tints.get(src) != null && set(tints.get(src));
     const im = new Image(); im.onload = () => {
@@ -241,7 +241,7 @@ function tintCards() {
           bx += Math.cos(a) * sat; by += Math.sin(a) * sat;
         }
         const hh = bx || by ? Math.round((Math.atan2(by, bx) * 180 / Math.PI + 360) % 360) : null;
-        tints.set(src, hh); if (hh != null) $$('#track .tc').forEach((e) => e.querySelector('.tl img')?.getAttribute('src') === src && e.style.setProperty('--h', hh));
+        tints.set(src, hh); if (hh != null) $$('#track .tc').forEach((e) => e.dataset.img === src && e.style.setProperty('--h', hh));
       } catch { tints.set(src, null); }
     };
     im.src = src;
@@ -291,10 +291,10 @@ async function pageExplore() {
     const nowS = Date.now() / 1000;
     const top = [...coins].filter((c) => shown(c, nowS)).sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
     if (!top.length) { $('.strip').hidden = true; return; }
-    const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" style="--h:${hue(c.coin)}" aria-label="${esc(c.name)}, number ${i + 1}"><div class="tb" style="${banner(c)}"></div>
-      <span class="tl" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span><span class="tr">#${i + 1}</span>
-      <div class="tp"><div class="tk">${esc(c.symbol.toUpperCase())} <span>· ETH</span></div><div class="tm">${mcap(c.mc)}</div>
-      <div class="ts"><span>Vol<b>${c.vol ? eth(c.vol, 2) : '0'}</b></span><span>Age<b>${c.ts ? ago(now - c.ts) : '–'}</b></span></div></div></a>`;
+    const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" data-img="${c.meta?.image ? esc(c.meta.image) : ''}" style="--h:${hue(c.coin)};--d:${(i * 0.9).toFixed(1)}s" aria-label="${esc(c.name)}, number ${i + 1}"><div class="tb" style="${banner(c)}"></div>
+      <div class="tp"><div class="tk"><span>${esc(c.symbol.toUpperCase())}<i>MARKET CAP</i></span><i>TRENDING</i></div>
+      <div class="trow"><div class="tm">${mcap(c.mc)}</div><div class="tr">#${i + 1}</div></div>
+      <div class="ts"><span><i>24H VOL</i><b>${c.vol ? eth(c.vol, 2) : '0'} ETH</b></span><span><i>AGE</i><b>${c.ts ? ago(now - c.ts) : '–'}</b></span><em>SLEEVE</em></div></div></a>`;
     const html = top.map(card).join('');
     $('#track').innerHTML = html + (top.length >= 4 ? html.replace(/class="tc"/g, 'class="tc" aria-hidden="true" tabindex="-1"') : '');
     $('#track').classList.toggle('still', top.length < 4);
