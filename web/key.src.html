@@ -135,6 +135,7 @@ details p{margin:10px 0 0;max-width:600px}
           <button type="button" class="gf-val" data-v="fees" aria-pressed="false">Withdraw fees</button>
           <button type="button" class="gf-val" data-v="claim" aria-pressed="false">Claim account fees</button>
           <button type="button" class="gf-val" data-v="rotate" aria-pressed="false">Swap key</button>
+          <button type="button" class="gf-val" data-v="vault" aria-pressed="false">Vault</button>
         </span></div>
       <div class="gf-cell c2" data-for="claim" role="group" aria-labelledby="pfLbl"><span class="gf-lbl" id="pfLbl">Account</span>
         <span class="gf-row gf-tog" id="pfTog">
@@ -154,7 +155,12 @@ details p{margin:10px 0 0;max-width:600px}
       <label class="gf-cell c3" data-for="sell"><span class="gf-lbl">Least ETH you'll take</span>
         <span class="gf-row"><input class="gf-val hug" id="minOut" inputmode="decimal" placeholder="0"><span class="gf-u">ETH</span></span>
         <span class="gf-hint">The sale fails rather than go lower.</span></label>
-      <label class="gf-cell c6" data-for="sell send fees claim"><span class="gf-lbl">To</span><input class="gf-val mono" id="to" placeholder="0x… a fresh wallet" spellcheck="false">
+      <label class="gf-cell c6" data-for="vault"><span class="gf-lbl">Vault</span><input class="gf-val mono" id="vault" placeholder="0x…" spellcheck="false">
+        <span class="gf-hint" id="vaultOut">The vault this backup controls.</span></label>
+      <label class="gf-cell c3" data-for="vault"><span class="gf-lbl">Amount</span>
+        <span class="gf-row"><input class="gf-val hug" id="vAmt" inputmode="decimal" placeholder="0"><span class="gf-u">ETH</span></span>
+        <span class="gf-hint"><button type="button" class="lnk" id="vAll">All</button> <span id="vBal"></span></span></label>
+      <label class="gf-cell c6" data-for="sell send fees claim vault"><span class="gf-lbl">To</span><input class="gf-val mono" id="to" placeholder="0x… a fresh wallet" spellcheck="false">
         <span class="gf-hint">Send to a new wallet made after Q-day, not the old one.</span></label>
       <div class="gf-cell out c3"><span class="gf-lbl">Keys left</span><span class="gf-val" id="leftOut">–</span></div>
       <div class="gf-cell out c3"><span class="gf-lbl">Wallet</span><span class="gf-val mono" id="holderOut">–</span></div>
@@ -286,7 +292,7 @@ $('regBtn').onclick = async () => {
 let act = 'sell';
 $('actTog').querySelectorAll('button').forEach((b) => b.onclick = () => {
   act = b.dataset.v; $('actTog').querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', o === b ? 'true' : 'false'));
-  showFor();
+  showFor(); if (act === 'vault') vaultInfo();
 });
 const showFor = () => document.querySelectorAll('[data-for]').forEach((c) => (c.style.display = c.dataset.for.split(' ').includes(act) ? '' : 'none'));
 showFor();
@@ -303,6 +309,20 @@ $('handle').onchange = claimInfo;
 let fileObj = null;
 $('file').onchange = async () => { fileObj = JSON.parse(await $('file').files[0].text()); $('holderOut').textContent = fileObj.holder ? fileObj.holder.slice(0, 6) + '…' + fileObj.holder.slice(-4) : 'Not in file'; refresh(); };
 $('coin').onchange = refresh;
+// ---------- vault: the Sleeve vault (or any QuantumVault) moves ETH only with its hash key ----------
+async function vaultInfo() {
+  try {
+    const n = await net(), v = $('vault').value.trim() || n.treasury || '';
+    if (!$('vault').value && v) $('vault').value = v;
+    if (!isAddr(v)) return;
+    const bal = BigInt((await eth().request({ method: 'eth_getBalance', params: [v, 'latest'] })));
+    let due = 0n; if (n.fees) try { due = BigInt(await ethCall(n.fees, data('treasuryDue()'))); } catch {}
+    $('vBal').textContent = `of ${fromWei(bal)} ETH` + (due ? ` · ${fromWei(due)} more moves in first` : '');
+    $('vAll').onclick = () => { $('vAmt').value = fromWei(bal + due); hug($('vAmt')); };
+    $('vaultOut').textContent = n.treasury && v.toLowerCase() === n.treasury.toLowerCase() ? 'The Sleeve vault. Platform fees land here.' : 'A Sleeve vault.';
+  } catch {}
+}
+$('vault').onchange = vaultInfo;
 async function refresh() {
   try {
     if (!fileObj?.holder) return; const n = await net();
@@ -321,6 +341,7 @@ $('goBtn').onclick = async () => {
   try {
     if (!fileObj) throw new Error('Pick your backup file.');
     const secret = await open(fileObj, $('pw').value), holder = fileObj.holder;
+    if (act === 'vault') return await vaultGo(secret, st);
     if (!holder) throw new Error('This backup was saved before it was registered. Register first, then use the newer file.');
     const n = await net(), to = $('to').value.trim(); if (act !== 'rotate' && !isAddr(to)) throw new Error('Enter the wallet to send to.');
     const k = await ethCall(n.registry, data('keyOf(address)', holder));
@@ -376,6 +397,33 @@ $('goBtn').onclick = async () => {
   } catch (e) { say(st, e.message || String(e), 'bad'); }
 };
 
+async function vaultGo(secret, st) {
+  const n = await net(), v = $('vault').value.trim(), to = $('to').value.trim();
+  if (!isAddr(v)) throw new Error('Enter the vault address.'); if (!isAddr(to)) throw new Error('Enter the wallet to send to.');
+  const amount = toWei($('vAmt').value || '0'); if (amount === 0n) throw new Error('Enter an amount.');
+  const word = async (sig) => '0x' + (await ethCall(v, data(sig))).slice(2, 66);
+  const [pubSeed, root, epoch, nextLeaf] = await Promise.all(['pubSeed()', 'root()', 'epoch()', 'nextLeaf()'].map(word));
+  if (root.toLowerCase() !== secret.root.toLowerCase()) throw new Error('This backup isn\'t the key for that vault.');
+  // Platform fees wait in the fees contract until someone moves them in. Do that first if they're there.
+  if (n.fees && n.treasury && v.toLowerCase() === n.treasury.toLowerCase()) {
+    const due = BigInt(await ethCall(n.fees, data('treasuryDue()')));
+    if (due > 0n) { say(st, `Confirm in your wallet: moves ${fromWei(due)} ETH of fees into the vault.`); await sendTx(n.fees, data('flush()')); }
+  }
+  const bal = BigInt(await eth().request({ method: 'eth_getBalance', params: [v, 'latest'] }));
+  if (amount > bal) throw new Error(`The vault holds ${fromWei(bal)} ETH.`);
+  let leaf = Math.max(Number(BigInt(nextLeaf)), localNext(secret.root));
+  // If this same key also guards a wallet's coins, never reuse a one-time key the registry has already seen.
+  if (fileObj.holder) try { const k = await ethCall(n.registry, data('keyOf(address)', fileObj.holder)); if (('0x' + k.slice(66, 130)).toLowerCase() === secret.root.toLowerCase()) leaf = Math.max(leaf, Number(BigInt('0x' + k.slice(194, 258)))); } catch {}
+  if (leaf >= 255) throw new Error('This key is used up. Rotate the vault to a new key first.');
+  const digest = await ethCall(v, data('actionDigest(uint64,uint256,uint8,address,address,uint256,bytes32,bytes32)', epoch, leaf, 0, '0x0', to, amount, '0x0', '0x0'));
+  say(st, 'Signing…'); await new Promise((r) => setTimeout(r, 30));
+  const key = generateKey(unhex(secret.seed), unhex(secret.pubSeed));
+  const s = sign(unhex(secret.seed), key, leaf, unhex(digest));
+  markUsed(secret.root, leaf); // spent whatever happens next
+  say(st, 'Confirm in your wallet. Any wallet can send this; the ETH goes to the address above.');
+  const hash = await sendTx(v, data('execute(uint8,address,address,uint256,bytes32,bytes32,uint256,bytes32[67],bytes32[8])', 0, '0x0', to, amount, '0x0', '0x0', leaf, s.sig.map(hex), s.proof.map(hex)));
+  say(st, `Sent ${fromWei(amount)} ETH. ${hash.slice(0, 10)}…`, 'ok'); vaultInfo();
+}
 // Building the 256 one-time keys takes a moment; yield to the page now and then so the bar moves.
 // links from the site's Fees page: ?act=claim&p=x&h=name, ?act=fees, ?act=make
 {
@@ -383,6 +431,7 @@ $('goBtn').onclick = async () => {
   if (a && a !== 'make') {
     document.querySelector('.tabs button[data-tab="use"]')?.click();
     document.querySelector(`#actTog button[data-v="${a}"]`)?.click();
+    if (a === 'vault') vaultInfo();
     if (a === 'claim') { document.querySelector(`#pfTog button[data-v="${q.get('p')}"]`)?.click(); $('handle').value = q.get('h') || ''; }
   }
 }

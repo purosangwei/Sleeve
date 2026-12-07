@@ -13,7 +13,7 @@ const noble = `// @noble/hashes ${nobleVer} (MIT, Paul Miller): utils.js, _u64.j
   ['utils.js', '_u64.js', 'sha3.js'].map((f) => strip(read('node_modules/@noble/hashes/' + f))).join('\n') + '\nreturn { keccak_256 };\n})();';
 const nets = { '0x1': { name: 'Ethereum', registry: null, fees: null }, '0xaa36a7': { name: 'Sepolia', registry: null, fees: null } };
 for (const [id, file] of [['0x1', 'mainnet'], ['0xaa36a7', 'sepolia']]) {
-  try { const d = JSON.parse(read(`deploykit/deployments/${file}.json`)); nets[id].registry = d.registry; nets[id].fees = d.fees; } catch {}
+  try { const d = JSON.parse(read(`deploykit/deployments/${file}.json`)); nets[id].registry = d.registry; nets[id].fees = d.fees; nets[id].treasury = d.treasury; } catch {}
 }
 let html = read('web/key.src.html')
   .replace("import { keccak_256 } from 'https://cdn.jsdelivr.net/npm/@noble/hashes@2.4.0/sha3.js/+esm';", noble)
