@@ -18,6 +18,7 @@ export const NETS = {
   mainnet: {
     id: 1, name: 'Ethereum',
     rpc: 'https://ethereum-rpc.publicnode.com',
+    logsRpc: 'https://gateway.tenderly.co/public/mainnet', // publicnode refuses history older than a few thousand blocks
     explorer: 'https://etherscan.io',
     launchpad: '0x4FA23B9Ccf1C966eb9E2152e123D1dE2647f60cc',
     alarm: '0x1d48A10C9f6d25Dec45afbCb92b1a7631620689c',

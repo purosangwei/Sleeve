@@ -7,7 +7,7 @@ import { NETS } from './src/config.js';
 const js = execFileSync('node_modules/@esbuild/linux-x64/bin/esbuild', ['src/app.js', '--bundle', '--minify', '--format=esm', '--target=es2020', '--legal-comments=none'], { maxBuffer: 1 << 26 }).toString()
   .replace(/<\/script/gi, '<\\/script').trim();
 const hash = createHash('sha256').update(js).digest('base64');
-const rpcs = [...new Set(Object.values(NETS).map((n) => new URL(n.rpc).origin))].join(' ');
+const rpcs = [...new Set(Object.values(NETS).flatMap((n) => [n.rpc, n.logsRpc].filter(Boolean).map((u) => new URL(u).origin)))].join(' ');
 const csp = [`default-src 'none'`, `script-src 'sha256-${hash}'`, `style-src 'unsafe-inline' https://fonts.googleapis.com`, `font-src https://fonts.gstatic.com`,
   `connect-src 'self' ${rpcs}`, `img-src 'self' data: blob:`, `frame-src https://dexscreener.com`, `base-uri 'none'`, `form-action 'none'`].join('; ');
 fs.mkdirSync('dist', { recursive: true });

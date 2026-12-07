@@ -1,4 +1,4 @@
-import { createPublicClient, createWalletClient, custom, http, parseAbi, parseEther, formatEther, formatUnits,
+import { createPublicClient, createWalletClient, custom, http, fallback, parseAbi, parseEther, formatEther, formatUnits,
   encodeAbiParameters, keccak256, concat, toHex, decodeEventLog, maxUint160, isAddress, getAddress } from 'viem';
 import { NETS, PERMIT2, START_TICKS, GATEWAY } from './config.js';
 
@@ -9,6 +9,12 @@ const NET = NETS[NET_KEY];
 const chain = { id: NET.id, name: NET.name, nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [NET.rpc] } },
   contracts: { multicall3: { address: '0xcA11bde05977b3631167028862bE2a173976CA11' } } };
 const pub = createPublicClient({ chain, transport: http(NET.rpc), batch: { multicall: true } });
+// History (event logs, old transactions) comes from a node that keeps it; everything else from the main RPC.
+if (NET.logsRpc) {
+  const hist = createPublicClient({ chain, transport: fallback([http(NET.logsRpc), http(NET.rpc)]) });
+  pub.getLogs = (a) => hist.getLogs(a);
+  pub.getTransaction = (a) => hist.getTransaction(a);
+}
 const ZERO = '0x0000000000000000000000000000000000000000', Z32 = '0x' + '0'.repeat(64);
 
 const LP = parseAbi([
