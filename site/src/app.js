@@ -320,6 +320,20 @@ async function pageExplore() {
   // the Q-day alarm: armed with its bounty, or tripped
   if (NET.alarm) Promise.all([pub.getBalance({ address: NET.alarm }), pub.readContract({ address: NET.alarm, abi: parseAbi(['function tripped() view returns (bool)']), functionName: 'tripped' })])
     .then(([b, t]) => { $('#alarm') && ($('#alarm').innerHTML = t ? '<span class="dot red"></span>Alarm tripped' : `<span class="dot"></span>Alarm armed<span class="sl">/</span><b>${eth(b, 3)} ETH</b>`); }).catch(() => {});
+  // Fast path: the server keeps the coin list, prices, volume and launch times; one request draws the page.
+  try {
+    if (NET_KEY !== 'mainnet') throw 0;
+    const r = await fetch('/api/coins', { signal: AbortSignal.timeout(6000) }); if (!r.ok) throw 0;
+    const d = await r.json(); await ethUsdP;
+    coins = d.coins.map((c) => {
+      const info = cache.get(c.coin) || { coin: c.coin, name: c.name, symbol: c.symbol, supply: BigInt(c.supply), uri: c.uri, meta: null };
+      if (!cache.has(c.coin)) { cache.set(c.coin, info); if (c.uri) info.metaP = loadMeta(c.uri).then((m) => (info.meta = m)).catch(() => null); }
+      return Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), ts: c.ts, live: c.live, n: c.n });
+    });
+    draw(); drawStrip();
+    Promise.all(coins.map((c) => c.metaP)).then(() => { if ($('#list')) { draw(); drawStrip(); } });
+    return;
+  } catch {}
   try {
     await ethUsdP; coins = await latestCoins(200);
     draw(); drawStrip();
