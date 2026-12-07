@@ -580,7 +580,7 @@ async function pageCoin(addr, fresh = false) {
       <div class="cinfo">
         <p class="about" id="about"></p>
         <div class="charts">${ext}</div>
-        <dl class="tdl"><div><dt>You hold</dt><dd id="cBal">–</dd></div><div><dt>Contract</dt><dd><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">${short(coin)}</a></dd></div></dl>
+        <dl class="tdl"><div><dt>Fees waiting</dt><dd><span id="cPend">–</span> <button type="button" class="lnk" id="cCol" hidden>Collect</button></dd></div><div><dt>You hold</dt><dd id="cBal">–</dd></div><div><dt>Contract</dt><dd><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">${short(coin)}</a></dd></div></dl>
         <div class="bb" id="bb" hidden><span class="lbl">Holder buyback</span><span id="bbv"></span><button type="button" class="lnk" id="bbGo" hidden>Burn now</button></div>
       </div>
     </aside>
@@ -699,6 +699,10 @@ async function pageCoin(addr, fresh = false) {
       if ($('#cBal')) $('#cBal').textContent = big(coinsOf(bal)) + (spot ? ` · ${mcap(bal * spot / info.supply)}` : '');
       paintBal();
     }
+    try { // fees this coin has earned but nobody has passed on yet; anyone can collect them
+      const pend = await pub.readContract({ address: NET.launchpad, abi: LPF, functionName: 'pending', args: [coin] });
+      if ($('#cPend')) { $('#cPend').textContent = eth(pend, 4) + ' ETH'; $('#cCol').hidden = pend < 1000000000000000n; }
+    } catch {}
     if (NET.buyback && $('#bb')) try {
       const [pot, burned, last] = await Promise.all(['pot', 'burned', 'lastBurn'].map((f) => pub.readContract({ address: NET.buyback, abi: BB, functionName: f, args: [coin] })));
       if (pot || burned) {
@@ -708,6 +712,11 @@ async function pageCoin(addr, fresh = false) {
       }
     } catch {}
   }
+  $('#cCol')?.addEventListener('click', async () => {
+    const b = $('#cCol'); b.disabled = true; b.textContent = 'Collecting…';
+    try { await connect(); await send({ address: NET.launchpad, abi: LPF, functionName: 'distribute', args: [coin] }); b.textContent = 'Collected'; refresh(); }
+    catch (e) { b.textContent = 'Collect'; b.disabled = false; alertNote(errText(e)); }
+  });
   $('#bbGo')?.addEventListener('click', async () => {
     const b = $('#bbGo'); b.disabled = true; b.textContent = 'Burning…';
     try {
