@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-UPglou/ATqyX8g1vQGvQtYwBXlE3x37j8hIrzJvero4='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZRJ4dicXBv3IhJ5TmvpWWFKvjxzCncqI4krsD+TbRMg='; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'none'; img-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sleeve · Backup key</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1636,8 +1636,11 @@ async function vaultInfo() {
     if (!isAddr(v)) return;
     const bal = BigInt((await eth().request({ method: 'eth_getBalance', params: [v, 'latest'] })));
     let due = 0n; if (n.fees) try { due = BigInt(await ethCall(n.fees, data('treasuryDue()'))); } catch {}
-    $('vBal').textContent = `of ${fromWei(bal)} ETH` + (due ? ` · ${fromWei(due)} more moves in first` : '');
+    const f4 = (x) => (Number(x) / 1e18).toFixed(4);
+    $('vBal').textContent = `of ${f4(bal + due)} ETH` + (due ? ` (${f4(due)} moves in from fees first)` : '');
+    try { $('leftOut').textContent = Math.max(0, 255 - Math.max(Number(BigInt(await ethCall(v, data('nextLeaf()')))), fileObj ? localNext(fileObj.root) : 0)); } catch {}
     $('vAll').onclick = () => { $('vAmt').value = fromWei(bal + due); hug($('vAmt')); };
+    $('to').placeholder = '0x… your wallet';
     $('vaultOut').textContent = n.treasury && v.toLowerCase() === n.treasury.toLowerCase() ? 'The Sleeve vault. Platform fees land here.' : 'A Sleeve vault.';
   } catch {}
 }
