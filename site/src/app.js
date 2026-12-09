@@ -763,21 +763,21 @@ const COIN_LABEL = () => ({ [getAddress(PM)]: 'Pool', ...(NET.ladder ? { [getAdd
 const coinUi = { tf: 900, unit: 'usd', kind: 'mc', src: 'own', tab: 'trades', slip: 5 };
 // ---------- coin page backdrop: volumetric light beams (one fragment shader, no libraries) ----------
 const BEAMS_FS = `#version 300 es
-precision highp float;uniform vec2 R,M;uniform float T,P,B,K;uniform vec3 C;out vec4 o;
+precision highp float;uniform vec2 R,M;uniform float T,P,B,K,S;uniform vec3 C;out vec4 o;
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
 float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n2(p);p=p*2.03+17.;a*=.5;}return s;}
 void main(){
-  vec2 p=(gl_FragCoord.xy-vec2(.5*R.x+M.x*R.x*.06,R.y*1.3))/R.y;float a=atan(p.x,-p.y),r=length(p);
+  vec2 p=(gl_FragCoord.xy-vec2(.5*R.x+M.x*R.x*.06,R.y*1.32))/R.y;float a=atan(p.x,-p.y)+S,r=length(p);
   float pul=P<4.?exp(-P*1.1)*K:0.;vec3 pc=mix(vec3(1.,.42,.22),vec3(.3,1.,.68),B);
   float ry=pow(fbm(vec2(a*7.,T*.08)),2.2)*1.8+pow(fbm(vec2(a*19.+3.,T*.13)),3.)*1.2;
-  float fall=exp(-r*1.05)*smoothstep(.15,.6,r);
+  float fall=exp(-r*.62)*smoothstep(.2,.7,r)*.8;
   float dust=pow(h21(floor(gl_FragCoord.xy*.5)+floor(T*6.)),40.)*fall;
   vec3 col=C*ry*fall*(1.+pul*1.6)*.9+vec3(1)*ry*ry*fall*.15+C*dust*2.+pc*pul*ry*fall*.5+C*.25*exp(-r*r*3.);
-  o=vec4(1.-exp(-col*1.5),1);}`;
+  col=1.-exp(-col*1.5);o=vec4(col,max(col.r,max(col.g,col.b)));}`;
 function hslRgb(h, s = 0.85, l = 0.6) { const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))); }
 function mountBeams(host, h0) {
-  const cv = document.createElement('canvas'), gl = cv.getContext('webgl2', { antialias: false, alpha: false });
+  const cv = document.createElement('canvas'), gl = cv.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true });
   if (!gl) return null;
   const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; };
   const pr = gl.createProgram();
@@ -786,7 +786,7 @@ function mountBeams(host, h0) {
   gl.useProgram(pr);
   const bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  const U = {}; ['R', 'M', 'T', 'P', 'B', 'K', 'C'].forEach((n) => (U[n] = gl.getUniformLocation(pr, n)));
+  const U = {}; ['R', 'M', 'T', 'P', 'B', 'K', 'S', 'C'].forEach((n) => (U[n] = gl.getUniformLocation(pr, n)));
   host.append(cv);
   let col = hslRgb(h0), P = 99, B = 1, K = 1, mx = 0, mt = 0, vis = true, raf = 0, last = performance.now();
   const t0 = last, io = new IntersectionObserver(([e]) => (vis = e.isIntersecting)); io.observe(host);
@@ -796,10 +796,10 @@ function mountBeams(host, h0) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000); last = now; P += dt; mx += (mt - mx) * 0.04;
     if (!vis || document.hidden) return;
-    const d = Math.min(1.25, devicePixelRatio || 1), w = Math.round(host.clientWidth * d), h = Math.round(host.clientHeight * d);
+    const d = 1, w = Math.round(host.clientWidth * d), h = Math.round(host.clientHeight * d);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    gl.viewport(0, 0, w, h); gl.uniform2f(U.R, w, h); gl.uniform2f(U.M, mx, 0); gl.uniform1f(U.T, (now - t0) / 1000);
-    gl.uniform1f(U.P, P); gl.uniform1f(U.B, B); gl.uniform1f(U.K, K); gl.uniform3f(U.C, ...col); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.uniform2f(U.R, w, h); gl.uniform2f(U.M, mx, 0); gl.uniform1f(U.T, (now - t0) / 1000);
+    gl.uniform1f(U.P, P); gl.uniform1f(U.B, B); gl.uniform1f(U.K, K); gl.uniform1f(U.S, scrollY * 0.00022); gl.uniform3f(U.C, ...col); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   raf = requestAnimationFrame(frame);
   return {
@@ -827,7 +827,7 @@ async function pageCoin(addr, fresh = false) {
   const livePanel = fresh ? `<div class="live" role="status"><div class="lvt">$${esc(info.symbol.toUpperCase())} is live</div><p class="lvd" id="lvd"></p>
       <div class="links">${ext}<a href="${share}" target="_blank" rel="noopener" class="btn sm">Share on X</a></div></div>` : '';
   const seg = (id, opts, cur) => `<span class="seg" id="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join('')}</span>`;
-  view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap cp"><div class="cpfx" id="cpfx" aria-hidden="true"></div>
+  view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap cp">
   <header class="cph">
     <div class="cpid">${avatar(info.symbol, info)}<div class="cpn"><div class="cpt"><h1>${esc(info.name)}</h1><span class="tick">$${esc(info.symbol.toUpperCase())}</span><span class="socials" id="socials"></span></div>
       <div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div></div></div>
@@ -1069,13 +1069,16 @@ async function pageCoin(addr, fresh = false) {
   }
   // Living backdrop: light beams falling from above the header in the coin's colour; every new trade flashes them.
   let fx = null, seenN = -1;
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && $('#cpfx')) {
-    fx = mountBeams($('#cpfx'), hue(coin));
+  document.getElementById('cpfx')?.remove();
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const host = document.createElement('div'); host.className = 'cpfx'; host.id = 'cpfx'; host.setAttribute('aria-hidden', 'true'); document.body.append(host);
+    fx = mountBeams(host, hue(coin));
+    if (!fx) host.remove();
     if (fx) {
       $('#cpfx').classList.add('on');
       imgHue(info.meta?.image).then((h) => fx?.setHue(h));
       setTimeout(() => { const last = trades[trades.length - 1]; fx?.pulse(last ? last.buy : true, 0.8); }, 700);
-      const off = () => { if (location.hash.includes(coin)) return; fx?.destroy(); fx = null; removeEventListener('hashchange', off); };
+      const off = () => { if (location.hash.includes(coin)) return; fx?.destroy(); fx = null; host.remove(); removeEventListener('hashchange', off); };
       addEventListener('hashchange', off);
     }
   }
@@ -1434,9 +1437,9 @@ function rain() {
   for (let c = 0; c < cols; c++) {
     const d = rnd(), col = document.createElement('div'), r = document.createElement('div');
     col.className = 'col'; col.style.left = ((c + rnd() * 0.6) / cols * 100).toFixed(2) + '%'; col.style.opacity = (0.4 + d * 0.6).toFixed(2);
-    r.className = 'rain'; r.style.fontSize = Math.round(8 + d * 5) + 'px';
+    r.className = 'rain'; r.style.fontSize = (6.5 + d * 3.5).toFixed(1) + 'px';
     r.style.animationDuration = `${Math.round(70 - d * 25)}s, 7s`; r.style.animationDelay = `-${Math.round(rnd() * 70)}s, 0s`;
-    r.textContent = Array.from({ length: 46 }, () => g[Math.floor(rnd() * g.length)]).join('\n');
+    r.textContent = Array.from({ length: 64 }, () => g[Math.floor(rnd() * g.length)]).join('\n');
     col.append(r); bg.insertBefore(col, bg.lastChild);
   }
 }
