@@ -265,48 +265,73 @@ const sphere = { pulses: [], raf: 0 };
 function startSphere(cv) {
   cancelAnimationFrame(sphere.raf);
   const ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const N = 720, P = [], ga = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), t = ga * i; P.push([Math.cos(t) * r, y, Math.sin(t) * r, Math.random()]); }
+  const N = 900, P = [], ga = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), t = ga * i; P.push({ x: Math.cos(t) * r, y, z: Math.sin(t) * r, s: Math.random(), push: 0 }); }
   let W = 0, H = 0, dpr = 1, t0 = performance.now(), seen = true;
+  // the pointer: where it is over the canvas (-1..1), eased so the sphere turns towards you rather than snapping
+  const m = { x: 0, y: 0, tx: 0, ty: 0, in: false, near: 0, last: 0 };
   const size = () => { dpr = Math.min(2, devicePixelRatio || 1); const b = cv.getBoundingClientRect(); W = b.width; H = b.height; cv.width = W * dpr; cv.height = H * dpr; };
   size(); addEventListener('resize', size);
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; }).observe(cv);
-  const tilt = 0.42;
-  const proj = (x, y, z, a) => { // rotate around y, then tilt towards the viewer
-    const cx = x * Math.cos(a) + z * Math.sin(a), cz = -x * Math.sin(a) + z * Math.cos(a);
-    const ty = y * Math.cos(tilt) - cz * Math.sin(tilt), tz = y * Math.sin(tilt) + cz * Math.cos(tilt);
-    return [cx, ty, tz];
-  };
+  const onMove = (e) => { const b = cv.getBoundingClientRect(); m.tx = ((e.clientX - b.left) / b.width) * 2 - 1; m.ty = ((e.clientY - b.top) / b.height) * 2 - 1; m.in = Math.abs(m.tx) < 1.3 && Math.abs(m.ty) < 1.3; m.last = performance.now(); };
+  addEventListener('pointermove', onMove, { passive: true });
+  cv.style.cursor = 'crosshair';
+  cv.addEventListener('pointerdown', () => pulseSphere(true));
+  let yaw = 0;
   function frame(now) {
     sphere.raf = requestAnimationFrame(frame);
-    if (!seen || document.hidden || !cv.isConnected) { if (!cv.isConnected) cancelAnimationFrame(sphere.raf); return; }
-    const t = still ? 0 : (now - t0) / 1000, a = t * 0.12, R = Math.min(W, H) * 0.38, cx = W / 2, cy = H / 2;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    // halo
+    if (!cv.isConnected) { cancelAnimationFrame(sphere.raf); removeEventListener('pointermove', onMove); return; }
+    if (!seen || document.hidden) return;
+    const t = still ? 0 : (now - t0) / 1000;
+    // idle: wander slowly; with the pointer near: lean towards it
+    const idle = now - m.last > 4000;
+    const gx = idle ? Math.sin(t * 0.3) * 0.25 : m.tx, gy = idle ? Math.cos(t * 0.23) * 0.15 : m.ty;
+    m.x += (gx - m.x) * 0.05; m.y += (gy - m.y) * 0.05;
+    m.near += ((m.in && !idle ? 1 : 0) - m.near) * 0.06;
+    yaw += still ? 0 : 0.0021 + m.x * 0.004;
+    const tilt = 0.42 + m.y * 0.35, tiltZ = -m.x * 0.12;
+    // scroll: the sphere sinks back and dims as the hero leaves the screen
+    const sc = Math.max(0, Math.min(1, scrollY / (H || 1)));
+    const R = Math.min(W, H) * (0.38 - sc * 0.08) * (1 + m.near * 0.04), cx = W / 2 + m.x * 18, cy = H / 2 + m.y * 14 - sc * 40;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.globalAlpha = 1 - sc * 0.6;
+    const proj = (x, y, z) => {
+      const cx1 = x * Math.cos(yaw) + z * Math.sin(yaw), cz = -x * Math.sin(yaw) + z * Math.cos(yaw);
+      const ty = y * Math.cos(tilt) - cz * Math.sin(tilt), tz = y * Math.sin(tilt) + cz * Math.cos(tilt);
+      return [cx1 * Math.cos(tiltZ) - ty * Math.sin(tiltZ), cx1 * Math.sin(tiltZ) + ty * Math.cos(tiltZ), tz];
+    };
     const g = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.5);
-    g.addColorStop(0, 'rgba(61,123,255,.12)'); g.addColorStop(.5, 'rgba(61,123,255,.035)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, `rgba(61,123,255,${0.12 + m.near * 0.08})`); g.addColorStop(.5, 'rgba(61,123,255,.035)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
-    // rings: equator, two meridians
-    const ring = (fn, col, w) => { ctx.beginPath(); for (let k = 0; k <= 96; k++) { const u = k / 96 * Math.PI * 2, [x, y, z] = fn(u), [px, py] = proj(x, y, z, a); k ? ctx.lineTo(cx + px * R, cy - py * R) : ctx.moveTo(cx + px * R, cy - py * R); } ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); };
+    const ring = (fn, col, w) => { ctx.beginPath(); for (let k = 0; k <= 96; k++) { const u = k / 96 * Math.PI * 2, [x, y, z] = fn(u), [px, py] = proj(x, y, z); k ? ctx.lineTo(cx + px * R, cy - py * R) : ctx.moveTo(cx + px * R, cy - py * R); } ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); };
     ring((u) => [Math.cos(u), 0, Math.sin(u)], 'rgba(143,193,255,.35)', 1.2);
-    ring((u) => [Math.cos(u), Math.sin(u), 0], 'rgba(143,193,255,.16)', 1);
-    ring((u) => [0, Math.sin(u), Math.cos(u)], 'rgba(143,193,255,.16)', 1);
-    // qubits
-    for (const [x, y, z, s] of P) {
-      const [px, py, pz] = proj(x, y, z, a), d = (pz + 1) / 2, tw = 0.6 + 0.4 * Math.sin(t * 2 + s * 40);
-      ctx.fillStyle = `rgba(${150 + 80 * s | 0},${190 + 50 * d | 0},255,${(0.12 + 0.75 * d) * tw})`;
-      const r = 0.6 + 1.5 * d; ctx.beginPath(); ctx.arc(cx + px * R, cy - py * R, r, 0, 7); ctx.fill();
+    ring((u) => [Math.cos(u), Math.sin(u), 0], 'rgba(143,193,255,.14)', 1);
+    ring((u) => [0, Math.sin(u), Math.cos(u)], 'rgba(143,193,255,.14)', 1);
+    // pointer in canvas pixels, for qubits to notice
+    const mx = W / 2 + m.tx * W / 2, my = H / 2 + m.ty * H / 2, aware = m.near;
+    for (const q of P) {
+      const [px, py, pz] = proj(q.x, q.y, q.z), d = (pz + 1) / 2;
+      let sx = cx + px * R, sy = cy - py * R;
+      // qubits near the pointer light up and lean away from it, like they've noticed you
+      const dx = sx - mx, dy = sy - my, dist = Math.hypot(dx, dy), near = aware * Math.max(0, 1 - dist / 140) * d;
+      q.push += (near - q.push) * 0.15;
+      if (q.push > 0.001) { const k = q.push * 14 / (dist || 1); sx += dx * k; sy += dy * k; }
+      const tw = 0.6 + 0.4 * Math.sin(t * 2 + q.s * 40);
+      const a = Math.min(1, (0.12 + 0.75 * d) * tw + q.push * 1.2);
+      ctx.fillStyle = q.push > 0.05 ? `rgba(220,240,255,${a})` : `rgba(${150 + 80 * q.s | 0},${190 + 50 * d | 0},255,${a})`;
+      const r = 0.6 + 1.5 * d + q.push * 2.2; ctx.beginPath(); ctx.arc(sx, sy, r, 0, 7); ctx.fill();
     }
-    // state vector: precessing arrow from the centre
-    const th = 0.9 + 0.25 * Math.sin(t * 0.7), ph = t * 0.9;
-    const [vx, vy, vz] = proj(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph), a);
+    // the state vector: precesses on its own, and turns to point at you when you're close
+    const th0 = 0.9 + 0.25 * Math.sin(t * 0.7), ph0 = t * 0.9;
+    let vx0 = Math.sin(th0) * Math.cos(ph0), vy0 = Math.cos(th0), vz0 = Math.sin(th0) * Math.sin(ph0);
+    let [vx, vy] = proj(vx0, vy0, vz0);
+    if (aware > 0.01) { const tx = m.tx * 0.9, ty = -m.ty * 0.9, l = Math.hypot(tx, ty) || 1, f = Math.min(1, l) / l; vx += (tx * f - vx) * aware; vy += (ty * f - vy) * aware; }
     const ex = cx + vx * R, ey = cy - vy * R;
     const lg = ctx.createLinearGradient(cx, cy, ex, ey); lg.addColorStop(0, 'rgba(143,193,255,.1)'); lg.addColorStop(1, 'rgba(220,240,255,.95)');
     ctx.strokeStyle = lg; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
-    const hg = ctx.createRadialGradient(ex, ey, 0, ex, ey, 16); hg.addColorStop(0, 'rgba(255,255,255,.95)'); hg.addColorStop(.3, 'rgba(143,193,255,.6)'); hg.addColorStop(1, 'rgba(61,123,255,0)');
-    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(ex, ey, 16, 0, 7); ctx.fill();
-    // trade pulses: a ring of light sweeping from the north pole to the south
+    const hr = 16 + aware * 6 + Math.sin(t * 3) * 2, hg = ctx.createRadialGradient(ex, ey, 0, ex, ey, hr);
+    hg.addColorStop(0, 'rgba(255,255,255,.95)'); hg.addColorStop(.3, 'rgba(143,193,255,.6)'); hg.addColorStop(1, 'rgba(61,123,255,0)');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(ex, ey, hr, 0, 7); ctx.fill();
     sphere.pulses = sphere.pulses.filter((p) => now - p.at < 2600);
     for (const p of sphere.pulses) {
       const k = (now - p.at) / 2600, lat = Math.PI * k, yy = Math.cos(lat), rr = Math.sin(lat);
@@ -314,10 +339,30 @@ function startSphere(cv) {
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.font = '500 12px Oxanium, sans-serif'; ctx.fillStyle = 'rgba(166,182,214,.7)'; ctx.textAlign = 'center';
-    const [, ny] = proj(0, 1, 0, a), [, sy] = proj(0, -1, 0, a);
-    ctx.fillText('|0⟩', cx, cy - ny * R - 12); ctx.fillText('|1⟩', cx, cy - sy * R + 22);
+    const [nx, ny] = proj(0, 1, 0), [sx2, sy2] = proj(0, -1, 0);
+    ctx.fillText('|0⟩', cx + nx * R, cy - ny * R - 12); ctx.fillText('|1⟩', cx + sx2 * R, cy - sy2 * R + 22);
+    ctx.globalAlpha = 1;
   }
   sphere.raf = requestAnimationFrame(frame);
+}
+// Cards lean towards the pointer with a moving highlight, like glass under a light.
+function tiltCards(root) {
+  if (matchMedia('(prefers-reduced-motion: reduce), (hover: none)').matches) return;
+  root.addEventListener('pointermove', (e) => {
+    const c = e.target.closest?.('.tc'); if (!c) return;
+    const b = c.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+    c.style.setProperty('--rx', ((0.5 - y) * 10).toFixed(2) + 'deg'); c.style.setProperty('--ry', ((x - 0.5) * 12).toFixed(2) + 'deg');
+    c.style.setProperty('--lx', (x * 100).toFixed(1) + '%'); c.style.setProperty('--ly', (y * 100).toFixed(1) + '%'); c.classList.add('lit');
+  }, { passive: true });
+  root.addEventListener('pointerout', (e) => { const c = e.target.closest?.('.tc'); if (c && !c.contains(e.relatedTarget)) { c.classList.remove('lit'); c.style.removeProperty('--rx'); c.style.removeProperty('--ry'); } });
+}
+// A soft light follows the pointer across the background, catching the falling symbols.
+function spotlight() {
+  const bg = $('#bg'); if (!bg || bg.querySelector('.spot') || matchMedia('(hover: none)').matches) return;
+  const s = document.createElement('div'); s.className = 'spot'; bg.append(s);
+  let x = innerWidth / 2, y = innerHeight / 3, tx = x, ty = y;
+  addEventListener('pointermove', (e) => { tx = e.clientX; ty = e.clientY; }, { passive: true });
+  (function loop() { x += (tx - x) * 0.08; y += (ty - y) * 0.08; s.style.transform = `translate(${x - 300}px,${y - 300}px)`; requestAnimationFrame(loop); })();
 }
 function pulseSphere(buy = true) { sphere.pulses.push({ at: performance.now(), buy }); }
 // counters roll up to their value once, then ease to new values
@@ -365,7 +410,7 @@ async function pageExplore() {
       <div class="menu2" id="srtM" role="listbox" hidden><button type="button" role="option" data-v="trend" aria-selected="true">Trending</button><button type="button" role="option" data-v="mc" aria-selected="false">Market cap</button><button type="button" role="option" data-v="new" aria-selected="false">Newest</button></div></div></div>
     <div class="xlist"><div class="xrow xhead"><span>Coin</span><span>Market cap</span><span>Volume</span><span class="hide-s">Age</span><span></span></div><div id="list" aria-live="polite"><p class="dim pad">Loading coins…</p></div></div></section>`;
   const root = view(); glowCells(root); toggles(root);
-  startSphere($('#bloch'));
+  startSphere($('#bloch')); tiltCards(root); spotlight();
   $('#toEx').onclick = () => $('#explore').scrollIntoView({ behavior: 'smooth' });
   function heroStats(d) {
     const s = d.stats; if (!s) return;
