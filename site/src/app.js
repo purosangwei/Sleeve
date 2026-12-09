@@ -1200,8 +1200,67 @@ async function drawFees(linked) {
 }
 
 // ---------- router ----------
+// ---------- upgrades log ----------
+// Newest first. Each line is one change, in plain words. Add to the top as things ship.
+const LOG = [
+  ['9 Dec', 'live', [
+    'Alarm and switch renamed: they cover any break of the curve now, classical or quantum, not just a quantum one.',
+    'New home page: the Bloch sphere reacts to live trades, with platform counters and all-time volume.',
+    'Trending cards rebuilt in glass.',
+  ]],
+  ['9 Dec', 'built, not deployed', [
+    'Canary ladder: three more canaries at 80, 96 and 112 bits, below the 128-bit one the alarm already watches. The cheap ones break first, so the warning comes earlier.',
+  ]],
+  ['7 Dec', 'live', [
+    'Platform fees can be moved into the Sleeve vault and withdrawn with the hash key.',
+    'Every coin page shows the fees waiting for you, with a Collect button.',
+    'Explore loads in one request instead of many, so it opens fast.',
+  ]],
+  ['6 Dec', 'live', [
+    'Coin pages rebuilt: candle chart, trades, holders, top traders, and a trade panel with slippage, quick amounts and price impact.',
+    'Trending cards went wide and short with the light sweep, tinted per coin, images shown whole.',
+    'Wallet menu for copy, switch and disconnect.',
+  ]],
+  ['5 Dec', 'live', [
+    'Sleeve went live on Ethereum mainnet, and $SLEEVE launched on it.',
+    'Backup key page: make a key in your browser, save it, register it to your wallet.',
+    'Fees page: collect creator fees, withdraw sell-range ETH.',
+    'Holder option: creator fees buy the coin back and burn it.',
+    'Launch tax of 25% for the first two blocks, down to normal by the fifth, so snipers pay and holders do not.',
+    'Quantum S logo and banners.',
+  ]],
+  ['4 Dec', 'live', [
+    'First build: contracts, the launch page, Explore, coin pages and the deploy kit.',
+    'Three coins per ticker, 0.05 ETH for the second and 0.1 for the third. A slot frees up after seven days without trading.',
+    'Creator fees can go to you, another wallet, an X, GitHub, TikTok or Fomo account, or to holders.',
+  ]],
+];
+
+const NEXT = [
+  'Deploy the canary ladder and fund its rungs.',
+  'Every coin needs an image to launch, so the pages stay sharp.',
+  'Coin pages to match the depth of options on Launchy.',
+  'Move the backup key onto leanSPHINCS once the 144-bit spec clears its audit.',
+];
+
+function pageLog() {
+  const entry = ([date, state, items]) => `<div class="lgrow">
+    <div class="lgwhen"><b>${date}</b>${state === 'live' ? '' : `<i class="lgtag">${esc(state)}</i>`}</div>
+    <ul class="lglist">${items.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+  </div>`;
+  view().innerHTML = `<section class="wrap">
+    <h1 class="ttl">Upgrades</h1>
+    <p class="lede">Everything that has changed on Sleeve since it went live, newest first.</p>
+    <div class="lg">${LOG.map(entry).join('')}</div>
+    <details class="lgnext"><summary>What's next</summary>
+      <ul class="lglist">${NEXT.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    </details>
+  </section>`;
+}
+
 function route() {
   const h = location.hash.replace(/^#/, '') || '/';
+  if (h.startsWith('/log')) return pageLog();
   document.querySelectorAll('nav [data-r]').forEach((a) => a.setAttribute('aria-current', h.startsWith(a.dataset.r) && (a.dataset.r !== '/' || h === '/') ? 'page' : 'false'));
   if (h.startsWith('/launch')) return pageLaunch();
   if (h.startsWith('/flagship')) return pageFlagship();

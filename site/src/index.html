@@ -233,6 +233,22 @@ section.wrap:has(.live){padding-bottom:0}section.wrap:empty{display:none}.two.ti
 .btn.wide{width:100%;padding:15px}.btn.sellb{background:#FFC2CA}
 .cinfo{margin-top:22px;padding:0 4px}.cinfo .about{margin-top:0;font-size:14px}.cinfo .charts{margin-top:14px;font-size:14px}
 
+/* upgrades log */
+.lg{margin-top:44px;max-width:720px}
+.lgrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:28px;padding:22px 0;border-top:1px solid var(--line)}
+.lgrow:last-child{border-bottom:1px solid var(--line)}
+.lgwhen{display:flex;flex-direction:column;gap:7px;align-items:flex-start;position:sticky;top:24px;align-self:start}
+.lgwhen b{font:300 19px var(--f);color:var(--ink);letter-spacing:.01em;white-space:nowrap}
+.lgtag{font-style:normal;font-size:11px;letter-spacing:.06em;color:var(--warm);padding:3px 10px;border-radius:999px;background:rgba(255,178,122,.1);box-shadow:inset 0 0 0 1px rgba(255,178,122,.25)}
+.lglist{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:11px}
+.lglist li{position:relative;padding-left:20px;color:var(--dim);line-height:1.7}
+.lglist li::before{content:"";position:absolute;left:0;top:11px;width:5px;height:5px;border-radius:50%;background:var(--acc2);box-shadow:0 0 9px var(--acc2)}
+.lgnext{margin-top:40px;border:0}
+.lgnext summary{padding:16px 0;font-size:15px;color:var(--acc);border-top:1px solid var(--line)}
+.lgnext .lglist{padding:4px 0 20px}
+.lgnext .lglist li::before{background:var(--faint);box-shadow:none}
+@media (max-width:640px){.lgrow{grid-template-columns:1fr;gap:14px}.lgwhen{position:static;flex-direction:row;align-items:center;gap:12px}}
+
 /* hero */
 .hero{position:relative;overflow:hidden;padding:20px 0 0;isolation:isolate}
 .herow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:24px;align-items:center;min-height:min(70vh,640px)}
@@ -263,7 +279,7 @@ section.wrap:has(.live){padding-bottom:0}section.wrap:empty{display:none}.two.ti
 <div id="bg" aria-hidden="true"><div class="glow"></div><div class="scan"></div></div>
 <nav aria-label="Main">
   <a class="brand" href="#/"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.2" fill="none" stroke="#3D7BFF" stroke-width="1.2"/><ellipse cx="11" cy="11" rx="9.2" ry="2.4" fill="none" stroke="#3D7BFF" stroke-opacity=".45" stroke-width=".7"/><path d="M13.48 5.68A3.24 3.24 0 1 0 11 11A3.24 3.24 0 1 1 8.52 16.32" fill="none" stroke="#E8F1FF" stroke-width="1.5" stroke-linecap="round"/><circle cx="13.48" cy="5.68" r="1.15" fill="#8FC1FF"/></svg>SLEEVE <span id="netTag"></span></a>
-  <div class="links-top"><a href="#/" data-r="/">Explore</a><a href="#/launch" data-r="/launch">Launch</a><a href="#/fees" data-r="/fees">Fees</a><a href="./key.html" target="_blank" rel="noopener">Backup key</a><a class="xlink" href="https://x.com/sleeveETH" target="_blank" rel="noopener" aria-label="Sleeve on X"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23 22h-6.1l-4.8-6.3L6.6 22H3.5l7.3-8.3L1 2h6.2l4.4 5.8L18.9 2Zm-1.1 18.2h1.7L6.3 3.7H4.5l13.3 16.5Z"/></svg></a>
+  <div class="links-top"><a href="#/" data-r="/">Explore</a><a href="#/launch" data-r="/launch">Launch</a><a href="#/fees" data-r="/fees">Fees</a><a href="#/log" data-r="/log">Upgrades</a><a href="./key.html" target="_blank" rel="noopener">Backup key</a><a class="xlink" href="https://x.com/sleeveETH" target="_blank" rel="noopener" aria-label="Sleeve on X"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23 22h-6.1l-4.8-6.3L6.6 22H3.5l7.3-8.3L1 2h6.2l4.4 5.8L18.9 2Zm-1.1 18.2h1.7L6.3 3.7H4.5l13.3 16.5Z"/></svg></a>
     <button type="button" class="btn sm" id="wallet">Connect</button></div>
 </nav>
 <main id="view"></main>
