@@ -284,7 +284,7 @@ function startSphere(cv) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     // halo
     const g = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.5);
-    g.addColorStop(0, 'rgba(61,123,255,.22)'); g.addColorStop(.5, 'rgba(120,80,255,.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    g.addColorStop(0, 'rgba(61,123,255,.12)'); g.addColorStop(.5, 'rgba(61,123,255,.035)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
     // rings: equator, two meridians
