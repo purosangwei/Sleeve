@@ -8,7 +8,10 @@
     "test": "test"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:ladder": "node --test test/ladder.test.js",
+    "check:curves": "node test/curve-params-check.mjs",
+    "deploy": "node scripts/deploy-site.mjs"
   },
   "keywords": [],
   "author": "",
