@@ -260,17 +260,109 @@ function tintCards() {
 function logoBg(c) { const h = hue(c.coin); return `background:radial-gradient(circle at 30% 30%,hsl(${h} 70% 45%),hsl(${(h + 40) % 360} 60% 18%))`; }
 
 let exploreState = { filter: 'all', sort: 'trend', q: '' };
+// Hero: a Bloch sphere of glowing qubits drawn on a 2D canvas (no libraries). Real trades fire a pulse across it.
+const sphere = { pulses: [], raf: 0 };
+function startSphere(cv) {
+  cancelAnimationFrame(sphere.raf);
+  const ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const N = 720, P = [], ga = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), t = ga * i; P.push([Math.cos(t) * r, y, Math.sin(t) * r, Math.random()]); }
+  let W = 0, H = 0, dpr = 1, t0 = performance.now(), seen = true;
+  const size = () => { dpr = Math.min(2, devicePixelRatio || 1); const b = cv.getBoundingClientRect(); W = b.width; H = b.height; cv.width = W * dpr; cv.height = H * dpr; };
+  size(); addEventListener('resize', size);
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; }).observe(cv);
+  const tilt = 0.42;
+  const proj = (x, y, z, a) => { // rotate around y, then tilt towards the viewer
+    const cx = x * Math.cos(a) + z * Math.sin(a), cz = -x * Math.sin(a) + z * Math.cos(a);
+    const ty = y * Math.cos(tilt) - cz * Math.sin(tilt), tz = y * Math.sin(tilt) + cz * Math.cos(tilt);
+    return [cx, ty, tz];
+  };
+  function frame(now) {
+    sphere.raf = requestAnimationFrame(frame);
+    if (!seen || document.hidden || !cv.isConnected) { if (!cv.isConnected) cancelAnimationFrame(sphere.raf); return; }
+    const t = still ? 0 : (now - t0) / 1000, a = t * 0.12, R = Math.min(W, H) * 0.38, cx = W / 2, cy = H / 2;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    // halo
+    const g = ctx.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.5);
+    g.addColorStop(0, 'rgba(61,123,255,.22)'); g.addColorStop(.5, 'rgba(120,80,255,.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    // rings: equator, two meridians
+    const ring = (fn, col, w) => { ctx.beginPath(); for (let k = 0; k <= 96; k++) { const u = k / 96 * Math.PI * 2, [x, y, z] = fn(u), [px, py] = proj(x, y, z, a); k ? ctx.lineTo(cx + px * R, cy - py * R) : ctx.moveTo(cx + px * R, cy - py * R); } ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); };
+    ring((u) => [Math.cos(u), 0, Math.sin(u)], 'rgba(143,193,255,.35)', 1.2);
+    ring((u) => [Math.cos(u), Math.sin(u), 0], 'rgba(143,193,255,.16)', 1);
+    ring((u) => [0, Math.sin(u), Math.cos(u)], 'rgba(143,193,255,.16)', 1);
+    // qubits
+    for (const [x, y, z, s] of P) {
+      const [px, py, pz] = proj(x, y, z, a), d = (pz + 1) / 2, tw = 0.6 + 0.4 * Math.sin(t * 2 + s * 40);
+      ctx.fillStyle = `rgba(${150 + 80 * s | 0},${190 + 50 * d | 0},255,${(0.12 + 0.75 * d) * tw})`;
+      const r = 0.6 + 1.5 * d; ctx.beginPath(); ctx.arc(cx + px * R, cy - py * R, r, 0, 7); ctx.fill();
+    }
+    // state vector: precessing arrow from the centre
+    const th = 0.9 + 0.25 * Math.sin(t * 0.7), ph = t * 0.9;
+    const [vx, vy, vz] = proj(Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph), a);
+    const ex = cx + vx * R, ey = cy - vy * R;
+    const lg = ctx.createLinearGradient(cx, cy, ex, ey); lg.addColorStop(0, 'rgba(143,193,255,.1)'); lg.addColorStop(1, 'rgba(220,240,255,.95)');
+    ctx.strokeStyle = lg; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ex, ey); ctx.stroke();
+    const hg = ctx.createRadialGradient(ex, ey, 0, ex, ey, 16); hg.addColorStop(0, 'rgba(255,255,255,.95)'); hg.addColorStop(.3, 'rgba(143,193,255,.6)'); hg.addColorStop(1, 'rgba(61,123,255,0)');
+    ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(ex, ey, 16, 0, 7); ctx.fill();
+    // trade pulses: a ring of light sweeping from the north pole to the south
+    sphere.pulses = sphere.pulses.filter((p) => now - p.at < 2600);
+    for (const p of sphere.pulses) {
+      const k = (now - p.at) / 2600, lat = Math.PI * k, yy = Math.cos(lat), rr = Math.sin(lat);
+      ring((u) => [rr * Math.cos(u), yy, rr * Math.sin(u)], `rgba(${p.buy ? '127,231,196' : '255,160,190'},${(1 - k) * 0.9})`, 2.4);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.font = '500 12px Oxanium, sans-serif'; ctx.fillStyle = 'rgba(166,182,214,.7)'; ctx.textAlign = 'center';
+    const [, ny] = proj(0, 1, 0, a), [, sy] = proj(0, -1, 0, a);
+    ctx.fillText('|0⟩', cx, cy - ny * R - 12); ctx.fillText('|1⟩', cx, cy - sy * R + 22);
+  }
+  sphere.raf = requestAnimationFrame(frame);
+}
+function pulseSphere(buy = true) { sphere.pulses.push({ at: performance.now(), buy }); }
+// counters roll up to their value once, then ease to new values
+function roll(el, to, fmt) {
+  if (!el) return; const from = el._v ?? 0; el._v = to;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), d = from ? 600 : 1400;
+  const step = (n) => { const k = Math.min(1, (n - t0) / d), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
 async function pageExplore() {
-  view().innerHTML = `<section class="wrap ex">
-    <div class="exhead"><div class="exttl"><h1 class="ttl">Trending</h1><span class="alarm" id="alarm"><span class="dot"></span>Alarm armed</span></div>
+  view().innerHTML = `<section class="hero"><div class="wrap herow">
+      <div class="hcopy"><h1 class="htl">Coins that outlive<br>a broken key</h1>
+        <p class="hsub">Launch on Ethereum with a hash-based backup key and an onchain break alarm. 10% of platform fees go to quantum research.</p>
+        <div class="hcta"><a class="btn" href="#/launch">Launch a coin</a><button type="button" class="lnk2" id="toEx">Explore coins</button></div>
+        <dl class="hstats" aria-live="polite">
+          <div><dt>All-time volume</dt><dd><b id="hVol">0</b><span id="hVolU"></span></dd></div>
+          <div><dt>Coins launched</dt><dd><b id="hN">0</b></dd></div>
+          <div><dt>For quantum research</dt><dd><b id="hRes">0</b><span> ETH</span></dd></div>
+          <div><dt>Break bounty</dt><dd><b id="hPot">0</b><span> ETH</span></dd></div>
+        </dl></div>
+      <div class="hviz"><canvas id="bloch" aria-hidden="true"></canvas><div class="hlog" id="hlog" aria-live="polite"></div></div>
+    </div></section>
+  <section class="wrap ex" id="explore">
+    <div class="exhead"><div class="exttl"><h2 class="ttl2">Trending</h2><span class="alarm" id="alarm"><span class="dot"></span>Alarm armed</span></div>
       <label class="gf search"><svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5.2" fill="none" stroke="#7F90B0" stroke-width="1.2"/><path d="M11 11l3.5 3.5" stroke="#7F90B0" stroke-width="1.2"/></svg><input class="val" id="q" placeholder="Name, ticker or 0x" aria-label="Search coins"></label></div>
     <div class="strip" aria-label="Trending coins"><div class="track" id="track"></div></div>
     <div class="exbar"><div class="tg big" id="filt" role="group" aria-label="Show">
       <button type="button" class="val" data-v="all" aria-pressed="true">All</button><button type="button" class="val" data-v="new" aria-pressed="false">New</button><button type="button" class="val" data-v="live" aria-pressed="false">Live</button></div>
       <div class="sortw"><button type="button" class="srt" id="srt" aria-haspopup="listbox" aria-expanded="false"><span id="srtL">Trending</span><svg width="11" height="7" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="#8C9BB8" stroke-width="1.3"/></svg></button>
       <div class="menu2" id="srtM" role="listbox" hidden><button type="button" role="option" data-v="trend" aria-selected="true">Trending</button><button type="button" role="option" data-v="mc" aria-selected="false">Market cap</button><button type="button" role="option" data-v="new" aria-selected="false">Newest</button></div></div></div>
-    <div class="xlist"><div class="xrow xhead"><span>Coin</span><span>Market cap</span><span>24h volume</span><span class="hide-s">Age</span><span></span></div><div id="list" aria-live="polite"><p class="dim pad">Loading coins…</p></div></div></section>`;
+    <div class="xlist"><div class="xrow xhead"><span>Coin</span><span>Market cap</span><span>Volume</span><span class="hide-s">Age</span><span></span></div><div id="list" aria-live="polite"><p class="dim pad">Loading coins…</p></div></div></section>`;
   const root = view(); glowCells(root); toggles(root);
+  startSphere($('#bloch'));
+  $('#toEx').onclick = () => $('#explore').scrollIntoView({ behavior: 'smooth' });
+  function heroStats(d) {
+    const s = d.stats; if (!s) return;
+    const v = Number(s.allVol) / 1e18;
+    roll($('#hVol'), v, (x) => x.toFixed(2)); $('#hVolU').textContent = ethUsd ? ` ETH · $${Math.round(v * ethUsd).toLocaleString('en-GB')}` : ' ETH';
+    roll($('#hN'), s.coins, (x) => String(Math.round(x)));
+    roll($('#hRes'), Number(s.research) / 1e18, (x) => x.toFixed(3));
+    roll($('#hPot'), Number(s.alarm) / 1e18, (x) => x.toFixed(3));
+  }
+  function heroLog(t) { const l = $('#hlog'); if (!l) return; const e = document.createElement('div'); e.textContent = t; l.prepend(e); while (l.children.length > 3) l.lastChild.remove(); }
   let coins = [];
   // A new coin's address stays off the site until its launch tax is over (5 blocks, about a minute),
   // so only chain-reading bots pay the 25%. Coins whose launch time isn't known yet wait too.
@@ -293,7 +385,7 @@ async function pageExplore() {
     list.sort(by);
     $('#list').innerHTML = launching(now) + (list.length ? list.map((c) => `<a class="xrow" href="#/coin/${c.coin}"><span class="xc"><span class="xl" data-av="${c.coin}" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span>
         <span class="cn"><b>${esc(c.name)}</b><span>$${esc(c.symbol)}${c.live ? '' : ' · quiet'}</span></span></span>
-        <span class="num">${mcap(c.mc)}</span><span class="num dim2">${c.vol ? eth(c.vol, 3) + ' ETH' : '–'}</span><span class="num dim2 hide-s">${c.ts ? ago(now - c.ts) : '–'}</span><span class="qbw"><span class="qb">Buy</span></span></a>`).join('')
+        <span class="num">${mcap(c.mc)}</span><span class="num dim2">${c.allVol ? eth(c.allVol, 2) + ' ETH' : '–'}</span><span class="num dim2 hide-s">${c.ts ? ago(now - c.ts) : '–'}</span><span class="qbw"><span class="qb">Buy</span></span></a>`).join('')
       : `<p class="dim pad">${coins.length ? (coins.some((c) => !c.ts) ? 'Loading coins…' : 'No coins match. <button type="button" class="lnk" id="clr">Clear search</button>') : 'No coins yet. <a href="#/launch">Launch the first one</a>.'}</p>`);
     $('#clr')?.addEventListener('click', () => { exploreState.q = ''; $('#q').value = ''; draw(); });
   };
@@ -301,10 +393,10 @@ async function pageExplore() {
     const nowS = Date.now() / 1000;
     const top = [...coins].filter((c) => shown(c, nowS)).sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
     if (!top.length) { $('.strip').hidden = true; return; }
-    const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" data-img="${c.meta?.image ? esc(c.meta.image) : ''}" style="--h:${hue(c.coin)};--d:${(i * 0.9).toFixed(1)}s" aria-label="${esc(c.name)}, number ${i + 1}">${c.meta?.image ? `<div class="tb ti"><i style="background-image:url('${esc(c.meta.image)}')"></i><img src="${esc(c.meta.image)}" alt=""></div>` : `<div class="tb" style="${banner(c)}"></div>`}
+    const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" data-img="${c.meta?.image ? esc(c.meta.image) : ''}" style="--h:${hue(c.coin)};--d:${(i * 0.9).toFixed(1)}s" aria-label="${esc(c.name)}, number ${i + 1}"><i class="tbg" style="${c.meta?.image ? `background-image:url('${esc(c.meta.image)}')` : banner(c)}"></i>${c.meta?.image ? `<div class="tb ti"><i style="background-image:url('${esc(c.meta.image)}')"></i><img src="${esc(c.meta.image)}" alt=""></div>` : `<div class="tb" style="${banner(c)}"></div>`}
       <div class="tp"><div class="tk"><span>${esc(c.symbol.toUpperCase())}<i>MARKET CAP</i></span><i>TRENDING</i></div>
       <div class="tmr"><div class="tm">${mcap(c.mc)}</div><div class="tr">#${i + 1}</div></div>
-      <div class="ts"><span><i>24H VOL</i><b>${c.vol ? eth(c.vol, 2) : '0'} ETH</b></span><span><i>AGE</i><b>${c.ts ? ago(now - c.ts) : '–'}</b></span><em>SLEEVE</em></div></div></a>`;
+      <div class="ts"><span><i>VOLUME</i><b>${c.allVol ? eth(c.allVol, 2) : '0'} ETH</b></span><span><i>AGE</i><b>${c.ts ? ago(now - c.ts) : '–'}</b></span><em>SLEEVE</em></div></div></a>`;
     const html = top.map(card).join('');
     $('#track').innerHTML = html + (top.length >= 4 ? html.replace(/class="tc"/g, 'class="tc" aria-hidden="true" tabindex="-1"') : '');
     $('#track').classList.toggle('still', top.length < 4);
@@ -328,9 +420,24 @@ async function pageExplore() {
     coins = d.coins.map((c) => {
       const info = cache.get(c.coin) || { coin: c.coin, name: c.name, symbol: c.symbol, supply: BigInt(c.supply), uri: c.uri, meta: null };
       if (!cache.has(c.coin)) { cache.set(c.coin, info); if (c.uri) info.metaP = loadMeta(c.uri).then((m) => (info.meta = m)).catch(() => null); }
-      return Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), ts: c.ts, live: c.live, n: c.n });
+      return Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: BigInt(c.allVol || 0), ts: c.ts, live: c.live, n: c.n });
     });
-    draw(); drawStrip();
+    draw(); drawStrip(); heroStats(d);
+    // keep the hero live: refresh every 20 s and fire a pulse for every coin whose volume moved
+    const prev = new Map(coins.map((c) => [c.coin, c.allVol]));
+    const iv = setInterval(async () => {
+      if (!$('#bloch')) return clearInterval(iv);
+      try {
+        const d2 = await (await fetch('/api/coins')).json();
+        for (const c of d2.coins) {
+          const before = prev.get(c.coin), after = BigInt(c.allVol || 0);
+          if (before !== undefined && after > before) { pulseSphere(true); heroLog(`${eth(after - before, 3)} ETH traded on $${c.symbol}`); }
+          prev.set(c.coin, after);
+          const info = cache.get(c.coin); if (info) Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: after, live: c.live });
+        }
+        heroStats(d2); draw(); drawStrip();
+      } catch {}
+    }, 20000);
     Promise.all(coins.map((c) => c.metaP)).then(() => { if ($('#list')) { draw(); drawStrip(); } });
     return;
   } catch {}

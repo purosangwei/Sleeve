@@ -22,6 +22,8 @@ const poolId = (coin) => keccak256(encodeAbiParameters([KEY_T], [{ currency0: ZE
 
 const coins = new Map();          // address -> { coin, n, name, symbol, uri, supply, bps, ts }
 const fees = [];                  // { coin, amount, block } for the last day
+const feesAll = {};               // coin -> every fee it has ever paid (for all-time volume)
+const HANDLES = parseAbi(['function owedToHandle(bytes32) view returns (uint256)', 'function owedToWallet(address) view returns (uint256)']);
 let scanned = (NET.fromBlock || 0n) - 1n, snapshot = null, busy = false;
 
 async function logs(event, from, to) {
@@ -41,11 +43,11 @@ async function refresh() {
     const head = await live.getBlockNumber();
     const from = scanned + 1n, dayAgo = head - 7200n;
     if (from <= head) {
-      const [launched, fee] = await Promise.all([logs(EV_LAUNCH, from, head), logs(EV_FEE, from > dayAgo ? from : dayAgo, head)]);
+      const [launched, fee] = await Promise.all([logs(EV_LAUNCH, from, head), logs(EV_FEE, from, head)]);
       const times = new Map();
       for (const l of launched) if (!times.has(l.blockNumber)) times.set(l.blockNumber, hist.getBlock({ blockNumber: l.blockNumber }).then((b) => Number(b.timestamp)));
       for (const l of launched) { const c = l.args.coin; const prev = coins.get(c) || {}; coins.set(c, { ...prev, coin: c, ts: await times.get(l.blockNumber) }); }
-      for (const l of fee) fees.push({ coin: l.args.coin, amount: l.args.amount, block: l.blockNumber });
+      for (const l of fee) { feesAll[l.args.coin] = (feesAll[l.args.coin] || 0n) + l.args.amount; if (l.blockNumber >= dayAgo) fees.push({ coin: l.args.coin, amount: l.args.amount, block: l.blockNumber }); }
       scanned = head;
     }
     while (fees.length && fees[0].block < dayAgo) fees.shift();
@@ -71,9 +73,14 @@ async function refresh() {
     for (const f of fees) vol[f.coin] = (vol[f.coin] || 0n) + f.amount;
     const list = [...coins.values()].filter((c) => c.name).map((c) => ({
       coin: c.coin, n: c.n, name: c.name, symbol: c.symbol, uri: c.uri, supply: String(c.supply), sqrtP: String(c.sqrtP || 0n),
-      vol: String(c.bps ? (vol[c.coin] || 0n) * 10000n / c.bps : 0n), ts: c.ts || 0, live: c.day >= today - 7,
+      vol: String(c.bps ? (vol[c.coin] || 0n) * 10000n / c.bps : 0n), allVol: String(c.bps ? (feesAll[c.coin] || 0n) * 10000n / c.bps : 0n), ts: c.ts || 0, live: c.day >= today - 7,
     }));
-    snapshot = JSON.stringify({ at: Math.floor(Date.now() / 1000), head: String(head), coins: list });
+    // platform totals for the counters: all-time volume, fees set aside for research, the Q-day pot
+    const allVol = list.reduce((a, c) => a + BigInt(c.allVol), 0n), allFees = Object.values(feesAll).reduce((a, b) => a + b, 0n);
+    let research = 0n; try { for (const h of ['0x' + keccak256(new TextEncoder().encode('ethereumfdn')).slice(2), '0x' + keccak256(new TextEncoder().encode('projecteleven')).slice(2)]) research += await live.readContract({ address: feesAddr, abi: HANDLES, functionName: 'owedToHandle', args: [h] }); } catch {}
+    const alarm = NET.alarm ? await live.getBalance({ address: NET.alarm }).catch(() => 0n) : 0n;
+    const stats = { allVol: String(allVol), allFees: String(allFees), research: String(research), alarm: String(alarm), coins: list.length };
+    snapshot = JSON.stringify({ at: Math.floor(Date.now() / 1000), head: String(head), stats, coins: list });
   } catch (e) { console.error('coins index:', e.shortMessage || e.message); }
   finally { busy = false; }
 }
