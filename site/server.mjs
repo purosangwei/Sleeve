@@ -106,6 +106,11 @@ http.createServer((req, res) => {
       res.end(got.buf);
     });
   }
+  // the WebGL landing bundle: content-addressed name, so it can be cached for good
+  if (req.method === 'GET' && /^\/hero3d\.[0-9a-f]{12}\.js$/.test(url.pathname) && fs.existsSync(path.join(DIR, url.pathname.slice(1)))) {
+    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=31536000, immutable' });
+    return void fs.createReadStream(path.join(DIR, url.pathname.slice(1))).pipe(res);
+  }
   const file = PAGES[url.pathname];
   if (req.method !== 'GET' || !file) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
   res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', 'x-frame-options': 'DENY',

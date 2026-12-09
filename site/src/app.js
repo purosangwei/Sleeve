@@ -261,7 +261,7 @@ function logoBg(c) { const h = hue(c.coin); return `background:radial-gradient(c
 
 let exploreState = { filter: 'all', sort: 'trend', q: '' };
 // Hero: a Bloch sphere of glowing qubits drawn on a 2D canvas (no libraries). Real trades fire a pulse across it.
-const sphere = { pulses: [], raf: 0 };
+const sphere = { pulses: [], raf: 0, three: null };
 function startSphere(cv) {
   cancelAnimationFrame(sphere.raf);
   const ctx = cv.getContext('2d'), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -364,7 +364,7 @@ function spotlight() {
   addEventListener('pointermove', (e) => { tx = e.clientX; ty = e.clientY; }, { passive: true });
   (function loop() { x += (tx - x) * 0.08; y += (ty - y) * 0.08; s.style.transform = `translate(${x - 300}px,${y - 300}px)`; requestAnimationFrame(loop); })();
 }
-function pulseSphere(buy = true) { sphere.pulses.push({ at: performance.now(), buy }); }
+function pulseSphere(buy = true) { sphere.pulses.push({ at: performance.now(), buy }); sphere.three?.pulse(); }
 // counters roll up to their value once, then ease to new values
 function roll(el, to, fmt) {
   if (!el) return; const from = el._v ?? 0; el._v = to;
@@ -388,8 +388,10 @@ async function shrink(f) {
   return new File([blob], f.name.replace(/\.[^.]+$/, '') + '.' + ext, { type: blob.type });
 }
 async function pageExplore() {
-  view().innerHTML = `<section class="hero"><div class="wrap herow">
-      <div class="hcopy"><h1 class="htl">Coins that outlive<br>a broken key</h1>
+  view().innerHTML = `<section class="journey" id="journey"><div class="jstage">
+      <div class="j3d" id="j3d" aria-hidden="true"></div>
+      <div class="jp jp0 wrap herow" data-from="0" data-to="0.16">
+        <div class="hcopy"><h1 class="htl">Coins that outlive<br>a broken key</h1>
         <p class="hsub">Launch on Ethereum with a hash-based backup key and an onchain break alarm. 10% of platform fees go to quantum research.</p>
         <div class="hcta"><a class="btn" href="#/launch">Launch a coin</a><button type="button" class="lnk2" id="toEx">Explore coins</button></div>
         <dl class="hstats" aria-live="polite">
@@ -398,7 +400,12 @@ async function pageExplore() {
           <div><dt>For quantum research</dt><dd><b id="hRes">0</b><span> ETH</span></dd></div>
           <div><dt>Break bounty</dt><dd><b id="hPot">0</b><span> ETH</span></dd></div>
         </dl></div>
-      <div class="hviz"><canvas id="bloch" aria-hidden="true"></canvas><div class="hlog" id="hlog" aria-live="polite"></div></div>
+        <div class="hviz"><canvas id="bloch" aria-hidden="true"></canvas><div class="hlog" id="hlog" aria-live="polite"></div></div>
+      </div>
+      <div class="jp jpc" data-from="0.24" data-to="0.42"><p class="jk">01</p><h2 class="jh">Every wallet key has a weak spot</h2><p class="jt">Wallet keys sit on elliptic curves. A big enough quantum computer, or a new piece of maths, could break them.</p></div>
+      <div class="jp jpc" data-from="0.52" data-to="0.7"><p class="jk">02</p><h2 class="jh">When keys break, the alarm trips</h2><p class="jt">A bounty sits behind a key nobody holds. The moment someone claims it, registered coins move only with their hash-based backup key.</p></div>
+      <div class="jp jpc jpd" data-from="0.8" data-to="1.01"><p class="jk">03</p><h2 class="jh">Coins built for that day</h2><p class="jt">Every coin on Sleeve ships with the alarm and the backup key. Here's what's trading.</p></div>
+      <div class="jbar" aria-hidden="true"><i id="jbar"></i></div>
     </div></section>
   <section class="wrap ex" id="explore">
     <div class="exhead"><div class="exttl"><h2 class="ttl2">Trending</h2><span class="alarm" id="alarm"><span class="dot"></span>Alarm armed</span></div>
@@ -410,7 +417,28 @@ async function pageExplore() {
       <div class="menu2" id="srtM" role="listbox" hidden><button type="button" role="option" data-v="trend" aria-selected="true">Trending</button><button type="button" role="option" data-v="mc" aria-selected="false">Market cap</button><button type="button" role="option" data-v="new" aria-selected="false">Newest</button></div></div></div>
     <div class="xlist"><div class="xrow xhead"><span>Coin</span><span>Market cap</span><span>Volume</span><span class="hide-s">Age</span><span></span></div><div id="list" aria-live="polite"><p class="dim pad">Loading coins…</p></div></div></section>`;
   const root = view(); glowCells(root); toggles(root);
-  startSphere($('#bloch')); tiltCards(root); spotlight();
+  tiltCards(root); spotlight();
+  // The WebGL journey when the device can run it; otherwise the flat hero with the 2D sphere.
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const gl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+  const flat = () => { $('#journey')?.classList.add('flat'); startSphere($('#bloch')); };
+  let three = null;
+  if (gl && !reduce && typeof __HERO3D__ === 'string') {
+    import(__HERO3D__).then((m) => { if (!$('#j3d')) return; three = m.mount($('#j3d')); sphere.three = three; $('#journey').classList.add('live3d'); onScroll(); }).catch(flat);
+  } else flat();
+  const panels = $$('#journey .jp');
+  const onScroll = () => {
+    const jn = $('#journey'); if (!jn) return removeEventListener('scroll', onScroll);
+    if (jn.classList.contains('flat')) return;
+    const b = jn.getBoundingClientRect(), span = b.height - innerHeight, p = Math.min(1, Math.max(0, -b.top / span));
+    three?.setProgress(p); $('#jbar').style.transform = `scaleX(${p})`;
+    for (const el of panels) {
+      const f = +el.dataset.from, t = +el.dataset.to, w = 0.05;
+      const o = p < f - w || p > t + w ? 0 : p < f ? (p - (f - w)) / w : p > t ? 1 - (p - t) / w : 1;
+      el.style.opacity = o.toFixed(3); el.style.transform = `translateY(${((1 - o) * (p < f ? 30 : -30)).toFixed(1)}px)`; el.style.pointerEvents = o > 0.5 ? 'auto' : 'none';
+    }
+  };
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
   $('#toEx').onclick = () => $('#explore').scrollIntoView({ behavior: 'smooth' });
   function heroStats(d) {
     const s = d.stats; if (!s) return;
