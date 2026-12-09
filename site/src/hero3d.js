@@ -183,9 +183,9 @@ export function mount(host, opts = {}) {
     const t = (now - t0) / 1000;
     if (coin) {
       uni.uTime.value = t;
-      const side = host.clientWidth > 900 ? 2.6 : 0;
-      points.position.set(side, 0.15, 0);
-      cam.set(side * 0.35 + mx * 0.5, 1.75 + my * 0.35, 6.4); camera.position.lerp(cam, 0.05); camera.lookAt(side * 0.55, 0, 0);
+      const wide = host.clientWidth > 900, side = wide ? 0.4 : 0;
+      points.position.set(side, wide ? -0.5 : -0.2, 0);
+      cam.set(mx * 0.45, (wide ? 1.15 : 1.6) + my * 0.25, wide ? 6.4 : 7.6); camera.position.lerp(cam, 0.05); camera.lookAt(0, 0, 0);
       if (now - last > 3500) target = 0;
       uni.uMouseStr.value += (target - uni.uMouseStr.value) * 0.07;
       ray.setFromCamera(ndc, camera); if (ray.ray.intersectPlane(plane, hit)) uni.uMouse.value.lerp(hit.sub(points.position), 0.25);
