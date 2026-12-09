@@ -317,7 +317,7 @@ async function pageExplore() {
   menu.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; exploreState.sort = b.dataset.v; $('#srtL').textContent = b.textContent;
     menu.querySelectorAll('button').forEach((o) => o.setAttribute('aria-selected', String(o === b))); menu.hidden = true; sb.setAttribute('aria-expanded', 'false'); draw(); });
   document.addEventListener('click', (e) => { if (!e.target.closest('.sortw')) { menu.hidden = true; sb.setAttribute('aria-expanded', 'false'); } });
-  // the Q-day alarm: armed with its bounty, or tripped
+  // the break alarm: armed with its bounty, or tripped
   if (NET.alarm) Promise.all([pub.getBalance({ address: NET.alarm }), pub.readContract({ address: NET.alarm, abi: parseAbi(['function tripped() view returns (bool)']), functionName: 'tripped' })])
     .then(([b, t]) => { $('#alarm') && ($('#alarm').innerHTML = t ? '<span class="dot red"></span>Alarm tripped' : `<span class="dot"></span>Alarm armed<span class="sl">/</span><b>${eth(b, 3)} ETH</b>`); }).catch(() => {});
   // Fast path: the server keeps the coin list, prices, volume and launch times; one request draws the page.
@@ -355,7 +355,7 @@ async function pageExplore() {
 async function pageLaunch() {
   view().innerHTML = `<section class="wrap two"><div class="col">
     <h1 class="ttl">Launch a coin</h1>
-    <p class="lede">One transaction. The liquidity is locked for good and the coin ships with the Q-day switch.</p>
+    <p class="lede">One transaction. The liquidity is locked for good and the coin ships with the break switch.</p>
     <form class="grid" id="f" autocomplete="off" novalidate>
       <label class="gf c3"><span class="lbl">Name</span><input class="val" id="name" maxlength="32" placeholder="Canary" required></label>
       <label class="gf c3"><span class="lbl">Ticker</span><span class="row1"><span class="u">$</span><input class="val" id="tick" maxlength="10" placeholder="CANARY" required></span><span class="hint" id="tickHint">Letters and numbers</span></label>
@@ -374,7 +374,7 @@ async function pageLaunch() {
         <label class="gf c2"><span class="lbl">X</span><input class="val sm" id="lx" placeholder="@yourcoin" data-k="x"><span class="hint" id="lxH"></span></label>
         <label class="gf c2"><span class="lbl">Telegram</span><input class="val sm" id="ltg" placeholder="yourcoin" data-k="tg"><span class="hint" id="ltgH"></span></label>
         <label class="gf c2"><span class="lbl">Website</span><input class="val sm" id="lweb" placeholder="yourcoin.xyz" data-k="web"><span class="hint" id="lwebH"></span></label></div></details>
-      <label class="gf c6 file"><span class="lbl">Vault key</span><span class="val sm" id="keyState">None, dev buy goes to your wallet</span><span class="hint">Optional. Load a backup from the <a href="./key.html" target="_blank" rel="noopener">key page</a> to lock the dev buy in a quantum-safe vault.</span><input type="file" id="keyFile" accept=".json,application/json"></label>
+      <label class="gf c6 file"><span class="lbl">Vault key</span><span class="val sm" id="keyState">None, dev buy goes to your wallet</span><span class="hint">Optional. Load a backup from the <a href="./key.html" target="_blank" rel="noopener">key page</a> to lock the dev buy in a vault that opens with a hash key, not a curve key.</span><input type="file" id="keyFile" accept=".json,application/json"></label>
     </form>
     <div class="outs" aria-live="polite">
       <div class="gf out"><span class="lbl">You get about</span><span class="v" id="oGet">0</span></div>
@@ -390,7 +390,7 @@ async function pageLaunch() {
     <p>Your wallet signs one transaction and the coin goes live on Uniswap, paired with ETH.</p>
     <p>All the supply goes into the pool and stays there for good. Nobody can pull it, including you.</p>
     <p>Each ticker can have three live coins at once. A second costs 0.05 ETH and a third 0.1 ETH, paid to Sleeve. Coins that stop trading free their spot after seven days.</p>
-    <p class="strong">Holders can register a backup key, so their coins stay safe if quantum computers ever break wallet keys.</p></details></aside></section>`;
+    <p class="strong">Holders can register a hash-based backup key, so their coins stay safe if wallet keys are ever broken — classically or by a quantum computer.</p></details></aside></section>`;
   const root = view(); glowCells(root); toggles(root);
   ['lx', 'ltg', 'lweb'].forEach((id) => $('#' + id).addEventListener('input', (e) => {
     const out = normLink(e.target.dataset.k, e.target.value), h = $('#' + id + 'H');
@@ -555,7 +555,7 @@ async function pageCoin(addr, fresh = false) {
     X: '<path d="M5 5l14 14M19 5L5 19"/>',
     Telegram: '<path d="M21 4L3 11l6 2 2 6 3-4 5 4z"/><path d="M9 13l12-9"/>',
     Website: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>' };
-  const share = `https://x.com/intent/post?text=${encodeURIComponent(`$${info.symbol} is live on Sleeve, quantum-safe from day one.\n\n${coin}\n\nhttps://q-sleeve.fun/#/coin/${coin}`)}`;
+  const share = `https://x.com/intent/post?text=${encodeURIComponent(`$${info.symbol} is live on Sleeve. Liquidity locked, break switch from day one.\n\n${coin}\n\nhttps://q-sleeve.fun/#/coin/${coin}`)}`;
   const ext = NET.test ? `<a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>`
     : `<a href="https://dexscreener.com/ethereum/${coin}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener">GMGN</a><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">Etherscan</a>`;
   const livePanel = fresh ? `<div class="live" role="status"><div class="lvt">$${esc(info.symbol.toUpperCase())} is live</div><p class="lvd" id="lvd"></p>

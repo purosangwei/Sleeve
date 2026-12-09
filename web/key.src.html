@@ -88,7 +88,7 @@ details p{margin:10px 0 0;max-width:600px}
 <body>
 <main>
   <h1>Backup key</h1>
-  <p class="lede">One key covers every Sleeve coin you hold. Nothing changes until Q-day. After that, your coins only move with this key, so a cracked wallet can't take them.</p>
+  <p class="lede">One key covers every Sleeve coin you hold. Nothing changes until the alarm trips. After that, your coins only move with this key, so a cracked wallet can't take them.</p>
 
   <div class="tabs" role="group" aria-label="Mode">
     <button type="button" data-tab="make" aria-pressed="true">Make</button>
@@ -161,7 +161,7 @@ details p{margin:10px 0 0;max-width:600px}
         <span class="gf-row"><input class="gf-val hug" id="vAmt" inputmode="decimal" placeholder="0"><span class="gf-u">ETH</span></span>
         <span class="gf-hint"><button type="button" class="lnk" id="vAll">All</button> <span id="vBal"></span></span></label>
       <label class="gf-cell c6" data-for="sell send fees claim vault"><span class="gf-lbl">To</span><input class="gf-val mono" id="to" placeholder="0x… a fresh wallet" spellcheck="false">
-        <span class="gf-hint">Send to a new wallet made after Q-day, not the old one.</span></label>
+        <span class="gf-hint">Send to a new wallet made after the alarm tripped, not the old one.</span></label>
       <div class="gf-cell out c3"><span class="gf-lbl">Keys left</span><span class="gf-val" id="leftOut">–</span></div>
       <div class="gf-cell out c3"><span class="gf-lbl">Wallet</span><span class="gf-val mono" id="holderOut">–</span></div>
     </div>
@@ -171,9 +171,9 @@ details p{margin:10px 0 0;max-width:600px}
 
   <details>
     <summary>How it works</summary>
-    <p>Your key is 256 one-time signing keys made from hashing alone, which quantum computers can't break. Each action uses one. The last one is kept to swap to a new key.</p>
-    <p>Lose the backup and password and you can still trade normally until Q-day. After it, locked coins can't be moved without them.</p>
-    <p>Any wallet can send your signed action, so after Q-day you don't need your old wallet at all.</p>
+    <p>Your key is 256 one-time signing keys made from hashing alone. No elliptic curve is involved, so neither a quantum computer nor the classical attacks now being found against curves apply to it. Each action uses one. The last one is kept to swap to a new key.</p>
+    <p>Lose the backup and password and you can still trade normally until the alarm trips. After it, locked coins can't be moved without them.</p>
+    <p>Any wallet can send your signed action, so once the alarm has tripped you don't need your old wallet at all.</p>
   </details>
 </main>
 
