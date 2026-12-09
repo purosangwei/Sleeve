@@ -403,7 +403,7 @@ async function pageExplore() {
         <div class="hviz"><canvas id="bloch" aria-hidden="true"></canvas><div class="hlog" id="hlog" aria-live="polite"></div></div>
       </div>
       <div class="jp jpc" data-from="0.24" data-to="0.42"><p class="jk">01</p><h2 class="jh">Every wallet key has a weak spot</h2><p class="jt">Wallet keys sit on elliptic curves. A big enough quantum computer, or a new piece of maths, could break them.</p></div>
-      <div class="jp jpc" data-from="0.52" data-to="0.7"><p class="jk">02</p><h2 class="jh">When keys break, the alarm trips</h2><p class="jt">A bounty sits behind a key nobody holds. The moment someone claims it, registered coins move only with their hash-based backup key.</p></div>
+      <div class="jp jpc jpd" data-from="0.52" data-to="0.7"><p class="jk">02</p><h2 class="jh">When keys break, the alarm trips</h2><p class="jt">A bounty sits behind a key nobody holds. The moment someone claims it, registered coins move only with their hash-based backup key.</p></div>
       <div class="jp jpc jpd" data-from="0.8" data-to="1.01"><p class="jk">03</p><h2 class="jh">Coins built for that day</h2><p class="jt">Every coin on Sleeve ships with the alarm and the backup key. Here's what's trading.</p></div>
       <div class="jbar" aria-hidden="true"><i id="jbar"></i></div>
     </div></section>

@@ -90,7 +90,7 @@ function key(n) {
   for (let i = 0; i < 1000; i++) add(-0.75 + Math.random() * 2.2, (Math.random() - 0.5) * 0.18);
   for (const [x0, h] of [[0.75, 0.42], [1.05, 0.3], [1.3, 0.48]]) for (let i = 0; i < 220; i++) add(x0 + Math.random() * 0.14, -Math.random() * h - 0.09);
   const out = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const [x, y] = pts[i % pts.length]; out.set([x * 1.15 + (Math.random() - 0.5) * 0.03, y * 1.15 + (Math.random() - 0.5) * 0.03, (Math.random() - 0.5) * 0.12], i * 3); }
+  for (let i = 0; i < n; i++) { const [x, y] = pts[i % pts.length]; out.set([x * 1.15 + (Math.random() - 0.5) * 0.03, y * 1.15 - 0.75 + (Math.random() - 0.5) * 0.03, (Math.random() - 0.5) * 0.12], i * 3); }
   return out;
 }
 // Three card frames side by side, edges dense, faces sparse.

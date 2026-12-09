@@ -299,6 +299,8 @@ section.wrap:has(.live){padding-bottom:0}section.wrap:empty{display:none}.two.ti
 .jh{margin:0;font:200 clamp(34px,4.6vw,66px)/1.05 var(--f);letter-spacing:-.02em;color:#E8F1FF;max-width:820px;animation:hglow 3.6s ease-in-out infinite alternate;text-shadow:0 0 30px rgba(0,0,0,.9)}
 .jt{margin:26px auto 0;max-width:520px;font-size:17px;line-height:1.7;color:#A6B6D6;text-shadow:0 0 18px #000,0 0 6px #000}
 .jpd{justify-content:flex-start;padding-top:12vh}
+.jpc>*{position:relative}.jpc::before{content:"";position:absolute;left:50%;top:50%;width:min(900px,96vw);height:420px;transform:translate(-50%,-50%);background:radial-gradient(closest-side,rgba(0,0,0,.78),rgba(0,0,0,.45) 55%,transparent);pointer-events:none}
+.jpd::before{top:calc(12vh + 150px)}
 .jbar{position:absolute;left:48px;right:48px;bottom:28px;height:1px;background:rgba(143,193,255,.12)}.jbar i{display:block;height:100%;background:linear-gradient(90deg,#3D7BFF,#8FC1FF);box-shadow:0 0 10px #3D7BFF;transform-origin:left;transform:scaleX(0)}
 .journey.flat{height:auto}.journey.flat .jstage{position:relative;height:auto;overflow:visible}.journey.flat .jp0{position:relative}.journey.flat .jpc,.journey.flat .jbar,.journey.flat .j3d{display:none}
 @media (max-width:900px){.journey .jp0{align-content:center}.journey.live3d .hviz{display:none}}
