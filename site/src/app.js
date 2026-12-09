@@ -771,10 +771,10 @@ void main(){
   vec2 p=(gl_FragCoord.xy-vec2(.5*R.x+M.x*R.x*.06,R.y*1.32))/R.y;float a=atan(p.x,-p.y)+S,r=length(p);
   float pul=P<4.?exp(-P*1.1)*K:0.;vec3 pc=mix(vec3(1.,.42,.22),vec3(.3,1.,.68),B);
   float ry=pow(fbm(vec2(a*7.,T*.08)),2.2)*1.8+pow(fbm(vec2(a*19.+3.,T*.13)),3.)*1.2;
-  float fall=exp(-r*.62)*smoothstep(.2,.7,r)*.8;
+  float fall=exp(-r*.8)*smoothstep(.2,.7,r)*.75;
   float dust=pow(h21(floor(gl_FragCoord.xy*.5)+floor(T*6.)),40.)*fall;
-  vec3 col=C*ry*fall*(1.+pul*1.6)*.9+vec3(1)*ry*ry*fall*.15+C*dust*2.+pc*pul*ry*fall*.5+C*.25*exp(-r*r*3.);
-  col=1.-exp(-col*1.5);o=vec4(col,max(col.r,max(col.g,col.b)));}`;
+  vec3 col=C*ry*fall*(1.+pul*1.6)*.9+vec3(1)*ry*ry*fall*.15+C*dust*.7+pc*pul*ry*fall*.5+C*.25*exp(-r*r*3.);
+  col=1.-exp(-col*.75);o=vec4(col,max(col.r,max(col.g,col.b))*.85);}`;
 function hslRgb(h, s = 0.85, l = 0.6) { const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))); }
 function mountBeams(host, h0) {
   const cv = document.createElement('canvas'), gl = cv.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true });
