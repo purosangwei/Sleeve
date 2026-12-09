@@ -187,7 +187,7 @@ section.wrap:has(.live){padding-bottom:0}section.wrap:empty{display:none}.two.ti
 
 /* coin page */
 .cp{padding-top:8px;position:relative;isolation:isolate}
-.cpfx{position:absolute;left:-40px;right:-40px;top:-150px;height:390px;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.6s ease;--m:linear-gradient(transparent,#000 28%,#000 72%,transparent);-webkit-mask-image:var(--m);mask-image:var(--m)}
+.cpfx{position:absolute;left:-40px;right:-40px;top:-170px;height:420px;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.6s ease;--m:linear-gradient(#000 60%,transparent),linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect;-webkit-mask-image:var(--m);mask-image:var(--m)}
 .cp .cph{padding:30px 0 40px}
 .cpfx.on{opacity:1}.cpfx canvas{width:100%!important;height:100%!important;display:block}
 .cps b{text-shadow:0 0 18px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.8)}

@@ -761,6 +761,53 @@ async function pageLaunch() {
 
 const COIN_LABEL = () => ({ [getAddress(PM)]: 'Pool', ...(NET.ladder ? { [getAddress(NET.ladder)]: 'Sell range' } : {}), '0x000000000000000000000000000000000000dEaD': 'Burned', [ZERO]: 'Burned', ...(NET.launchpad ? { [getAddress(NET.launchpad)]: 'Launchpad' } : {}) });
 const coinUi = { tf: 900, unit: 'usd', kind: 'mc', src: 'own', tab: 'trades', slip: 5 };
+// ---------- coin page backdrop: volumetric light beams (one fragment shader, no libraries) ----------
+const BEAMS_FS = `#version 300 es
+precision highp float;uniform vec2 R,M;uniform float T,P,B,K;uniform vec3 C;out vec4 o;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n2(p);p=p*2.03+17.;a*=.5;}return s;}
+void main(){
+  vec2 p=(gl_FragCoord.xy-vec2(.5*R.x+M.x*R.x*.06,R.y*1.12))/R.y;float a=atan(p.x,-p.y),r=length(p);
+  float pul=P<4.?exp(-P*1.1)*K:0.;vec3 pc=mix(vec3(1.,.42,.22),vec3(.3,1.,.68),B);
+  float ry=pow(fbm(vec2(a*7.,T*.08)),2.2)*1.8+pow(fbm(vec2(a*19.+3.,T*.13)),3.)*1.2;
+  float fall=exp(-r*1.05)*smoothstep(.15,.6,r);
+  float dust=pow(h21(floor(gl_FragCoord.xy*.5)+floor(T*6.)),40.)*fall;
+  vec3 col=C*ry*fall*(1.+pul*1.6)*.9+vec3(1)*ry*ry*fall*.15+C*dust*2.+pc*pul*ry*fall*.5+C*.25*exp(-r*r*3.);
+  o=vec4(1.-exp(-col*1.5),1);}`;
+function hslRgb(h, s = 0.85, l = 0.6) { const k = (n) => (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return [0, 8, 4].map((n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1))); }
+function mountBeams(host, h0) {
+  const cv = document.createElement('canvas'), gl = cv.getContext('webgl2', { antialias: false, alpha: false });
+  if (!gl) return null;
+  const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+  const pr = gl.createProgram();
+  gl.attachShader(pr, sh(gl.VERTEX_SHADER, '#version 300 es\nin vec2 p;void main(){gl_Position=vec4(p,0,1);}')); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, BEAMS_FS));
+  gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+  gl.useProgram(pr);
+  const bf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, bf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = {}; ['R', 'M', 'T', 'P', 'B', 'K', 'C'].forEach((n) => (U[n] = gl.getUniformLocation(pr, n)));
+  host.append(cv);
+  let col = hslRgb(h0), P = 99, B = 1, K = 1, mx = 0, mt = 0, vis = true, raf = 0, last = performance.now();
+  const t0 = last, io = new IntersectionObserver(([e]) => (vis = e.isIntersecting)); io.observe(host);
+  const onMove = (e) => { const b = host.getBoundingClientRect(); mt = Math.max(-1, Math.min(1, ((e.clientX - b.left) / b.width) * 2 - 1)); };
+  addEventListener('pointermove', onMove, { passive: true });
+  function frame(now) {
+    raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now; P += dt; mx += (mt - mx) * 0.04;
+    if (!vis || document.hidden) return;
+    const d = Math.min(1.25, devicePixelRatio || 1), w = Math.round(host.clientWidth * d), h = Math.round(host.clientHeight * d);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    gl.viewport(0, 0, w, h); gl.uniform2f(U.R, w, h); gl.uniform2f(U.M, mx, 0); gl.uniform1f(U.T, (now - t0) / 1000);
+    gl.uniform1f(U.P, P); gl.uniform1f(U.B, B); gl.uniform1f(U.K, K); gl.uniform3f(U.C, ...col); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  raf = requestAnimationFrame(frame);
+  return {
+    pulse(buy = true, amp = 1) { P = 0; B = buy ? 1 : 0; K = amp; },
+    setHue(h) { if (h != null) col = hslRgb(h); },
+    destroy() { cancelAnimationFrame(raf); io.disconnect(); removeEventListener('pointermove', onMove); gl.getExtension('WEBGL_lose_context')?.loseContext(); cv.remove(); },
+  };
+}
 async function pageCoin(addr, fresh = false) {
   if (!isAddress(addr)) { view().innerHTML = `<section class="wrap"><p class="bad">That isn't a coin address.</p></section>`; return; }
   const coin = getAddress(addr);
@@ -1020,18 +1067,18 @@ async function pageCoin(addr, fresh = false) {
       await whoOf(trades, () => { if (coinUi.tab !== 'holders') drawTab(); });
     } catch { if ($('#chnote')) $('#chnote').textContent = "Couldn't load trades right now."; }
   }
-  // Living backdrop: a spiral of particles in the coin's colours; every new trade sends a wave through it.
+  // Living backdrop: light beams falling from above the header in the coin's colour; every new trade flashes them.
   let fx = null, seenN = -1;
-  const can3d = !matchMedia('(prefers-reduced-motion: reduce)').matches && typeof __HERO3D__ === 'string'
-    && (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
-  if (can3d) import(__HERO3D__).then((m) => {
-    if (!$('#cpfx')) return;
-    fx = m.mount($('#cpfx'), { mode: 'coin', hue: hue(coin) }); $('#cpfx').classList.add('on');
-    imgHue(info.meta?.image).then((h) => fx?.setHue(h));
-    const last = trades[trades.length - 1]; setTimeout(() => fx?.pulse(last ? last.buy : true, 0.8), 500);
-    const off = () => { if (location.hash.includes(coin)) return; fx?.destroy(); fx = null; removeEventListener('hashchange', off); };
-    addEventListener('hashchange', off);
-  }).catch(() => {});
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && $('#cpfx')) {
+    fx = mountBeams($('#cpfx'), hue(coin));
+    if (fx) {
+      $('#cpfx').classList.add('on');
+      imgHue(info.meta?.image).then((h) => fx?.setHue(h));
+      setTimeout(() => { const last = trades[trades.length - 1]; fx?.pulse(last ? last.buy : true, 0.8); }, 700);
+      const off = () => { if (location.hash.includes(coin)) return; fx?.destroy(); fx = null; removeEventListener('hashchange', off); };
+      addEventListener('hashchange', off);
+    }
+  }
   const waves = () => {
     if (seenN >= 0 && trades.length > seenN) trades.slice(seenN).slice(-4).forEach((t, i) => setTimeout(() => {
       const e = Number(formatEther(t.eth)); fx?.pulse(t.buy, Math.min(1.8, Math.max(0.6, 0.9 + Math.log10(Math.max(e, 0.001) / 0.05) * 0.4)));
