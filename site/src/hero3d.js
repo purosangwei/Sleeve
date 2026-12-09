@@ -14,8 +14,8 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 const VERT = /* glsl */`
-uniform float uTime, uP, uMouseStr, uPulse, uPx, uSize, uBreak;
-uniform vec3 uMouse;
+uniform float uTime, uP, uMouseStr, uPulse, uPx, uSize, uBreak, uPulseAmp, uRadial, uTintAmt;
+uniform vec3 uMouse, uPulseCol, uTint, uTint2;
 attribute vec3 aSphere, aSwirl, aKey, aGrid;
 attribute vec4 aRand;
 varying vec3 vCol; varying float vA;
@@ -42,7 +42,11 @@ void main(){
   float ring = exp(-pow(dist - mod(uTime * 1.4, 2.5), 2.0) * 30.0) * uMouseStr * 0.35;
   p += normalize(dv + 0.0001) * (near * 0.45 + ring * 0.12);
   // trade pulse: a band of light sweeps down the shape
-  float pt = uTime - uPulse, band = exp(-pow(p.y - (1.8 - pt * 1.6), 2.0) * 18.0) * step(0.0, pt) * step(pt, 2.6);
+  float pt = uTime - uPulse;
+  float sweep = exp(-pow(p.y - (1.8 - pt * 1.6), 2.0) * 18.0) * step(pt, 2.6);
+  float wave = exp(-pow(length(p.xz) - pt * 2.3, 2.0) * 4.0) * step(pt, 2.4) * (1.0 - pt / 2.6);
+  float band = mix(sweep, wave, uRadial) * step(0.0, pt) * uPulseAmp;
+  p.y += wave * uRadial * 0.16 * uPulseAmp * step(0.0, pt);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float sz = uSize * (0.35 + aRand.y * 0.9) * (1.0 + near * 2.2 + band * 1.5);
@@ -51,9 +55,10 @@ void main(){
   vec3 blue = mix(vec3(0.24, 0.48, 1.0), vec3(0.58, 0.82, 1.0), aRand.z);
   vec3 vio = vec3(0.62, 0.55, 1.0);
   vec3 col = mix(blue, vio, aRand.w * 0.6);
+  col = mix(col, mix(uTint, uTint2, aRand.w) * (0.65 + 0.7 * aRand.z), uTintAmt);
   col = mix(col, vec3(1.0, 0.55, 0.24), burst * uBreak);
   col = mix(col, vec3(0.85, 0.95, 1.0), s2 * (1.0 - s3) * 0.6);
-  col += vec3(0.6, 0.9, 1.0) * (near * 1.2) + vec3(0.5, 1.0, 0.8) * band;
+  col += vec3(0.6, 0.9, 1.0) * (near * 1.2) + uPulseCol * band;
   vCol = col;
   vA = (0.55 + 0.75 * aRand.y) * (0.55 + 0.45 * clamp(1.0 - (-mv.z - 2.0) * 0.08, 0.2, 1.0));
 }`;
@@ -105,9 +110,22 @@ function grid(n) {
   return out;
 }
 
-export function mount(host) {
+// The coin page's backdrop: a slow spiral disk around a bright core, tinted to the coin.
+function galaxy(n) {
+  const out = new Float32Array(n * 3), g = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+  for (let i = 0; i < n; i++) {
+    if (i < n * 0.22) { const u = Math.random() * 2 - 1, a = Math.random() * 6.2832, r = 0.55 * Math.cbrt(Math.random()), q = Math.sqrt(1 - u * u); out.set([q * Math.cos(a) * r, u * r * 0.85, q * Math.sin(a) * r], i * 3); continue; }
+    const arm = i % 3, rr = 0.75 + Math.pow(Math.random(), 0.8) * 2.9, a = arm * 2.094 + rr * 1.35 + g() * 0.32;
+    out.set([Math.cos(a) * rr + g() * 0.12, g() * (0.05 + 0.04 * rr), Math.sin(a) * rr + g() * 0.12], i * 3);
+  }
+  return out;
+}
+const hsl = (h, s, l) => new Color().setHSL(((h % 360) + 360) % 360 / 360, s, l);
+
+export function mount(host, opts = {}) {
+  const coin = opts.mode === 'coin';
   const small = matchMedia('(max-width: 760px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
-  const N = small ? 9000 : 22000;
+  const N = coin ? (small ? 6000 : 15000) : small ? 9000 : 22000;
   const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
   const dpr = Math.min(small ? 1.5 : 1.75, devicePixelRatio || 1);
   renderer.setPixelRatio(dpr); renderer.toneMapping = ACESFilmicToneMapping; renderer.outputColorSpace = SRGBColorSpace;
@@ -118,7 +136,7 @@ export function mount(host) {
 
   const geo = new BufferGeometry(), rnd = new Float32Array(N * 4);
   for (let i = 0; i < N * 4; i++) rnd[i] = Math.random();
-  const sphere = fib(N, 1.6);
+  const sphere = coin ? galaxy(N) : fib(N, 1.6);
   geo.setAttribute('position', new BufferAttribute(sphere, 3));
   geo.setAttribute('aSphere', new BufferAttribute(sphere, 3));
   geo.setAttribute('aSwirl', new BufferAttribute(swirl(N), 3));
@@ -126,7 +144,11 @@ export function mount(host) {
   geo.setAttribute('aGrid', new BufferAttribute(grid(N), 3));
   geo.setAttribute('aRand', new BufferAttribute(rnd, 4));
   const uni = { uTime: { value: 0 }, uP: { value: 0 }, uMouse: { value: new Vector3(9, 9, 0) }, uMouseStr: { value: 0 }, uPulse: { value: -10 },
-    uPx: { value: dpr * (small ? 1.6 : 1.9) }, uSize: { value: small ? 7.5 : 7.0 }, uBreak: { value: 1 } };
+    uPx: { value: dpr * (small ? 1.6 : 1.9) }, uSize: { value: small ? 7.5 : 7.0 }, uBreak: { value: 1 },
+    uPulseAmp: { value: 1 }, uRadial: { value: coin ? 1 : 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) },
+    uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() } };
+  const setHue = (h) => { if (h == null) return; uni.uTint.value.copy(hsl(h, 0.85, 0.62)); uni.uTint2.value.copy(hsl(h + 38, 0.8, 0.7)); uni.uTintAmt.value = 0.72; };
+  if (coin) setHue(opts.hue);
   const mat = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: uni, transparent: true, depthWrite: false, blending: AdditiveBlending });
   const points = new Points(geo, mat); points.frustumCulled = false; scene.add(points);
 
@@ -134,7 +156,7 @@ export function mount(host) {
   const rings = new Group(), ringMat = new LineBasicMaterial({ color: new Color(0.5, 0.7, 1), transparent: true, opacity: 0.18, blending: AdditiveBlending });
   const circle = (fn) => { const g = new BufferGeometry(), a = new Float32Array(129 * 3); for (let i = 0; i <= 128; i++) a.set(fn((i / 128) * Math.PI * 2), i * 3); g.setAttribute('position', new BufferAttribute(a, 3)); return new LineLoop(g, ringMat); };
   rings.add(circle((u) => [Math.cos(u) * 1.64, 0, Math.sin(u) * 1.64]), circle((u) => [Math.cos(u) * 1.64, Math.sin(u) * 1.64, 0]), circle((u) => [0, Math.sin(u) * 1.64, Math.cos(u) * 1.64]));
-  rings.rotation.x = 0.35; scene.add(rings);
+  rings.rotation.x = 0.35; if (!coin) scene.add(rings);
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
@@ -159,6 +181,17 @@ export function mount(host) {
     raf = requestAnimationFrame(frame);
     if (!visible || document.hidden) return;
     const t = (now - t0) / 1000;
+    if (coin) {
+      uni.uTime.value = t;
+      const side = host.clientWidth > 900 ? 2.6 : 0;
+      points.position.set(side, 0.15, 0);
+      cam.set(side * 0.35 + mx * 0.5, 1.75 + my * 0.35, 6.4); camera.position.lerp(cam, 0.05); camera.lookAt(side * 0.55, 0, 0);
+      if (now - last > 3500) target = 0;
+      uni.uMouseStr.value += (target - uni.uMouseStr.value) * 0.07;
+      ray.setFromCamera(ndc, camera); if (ray.ray.intersectPlane(plane, hit)) uni.uMouse.value.lerp(hit.sub(points.position), 0.25);
+      bloom.strength = small ? 0.6 : 0.85;
+      composer.render(); return;
+    }
     shown += (progress - shown) * 0.08;               // eased scroll
     const s = shown;
     uni.uTime.value = t;
@@ -183,7 +216,11 @@ export function mount(host) {
 
   const api = {
     setProgress(p) { progress = Math.min(1, Math.max(0, p)); },
-    pulse() { uni.uPulse.value = (performance.now() - t0) / 1000; },
+    pulse(buy = true, amp = 1) {
+      uni.uPulse.value = (performance.now() - t0) / 1000; uni.uPulseAmp.value = amp;
+      uni.uPulseCol.value.setRGB(...(coin ? (buy ? [0.35, 1, 0.7] : [1, 0.42, 0.22]) : [0.5, 1, 0.8]));
+    },
+    setHue,
     destroy() {
       if (!alive) return; alive = false; cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
       removeEventListener('pointermove', onMove); host.removeEventListener('pointerdown', onDown);

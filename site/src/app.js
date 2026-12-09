@@ -230,6 +230,27 @@ function banner(c) {
   return c.meta?.image ? `background:center/cover url('${esc(c.meta.image)}')` : `background:radial-gradient(120% 140% at 20% 0%,hsl(${h} 95% 60% / .95),transparent 62%),radial-gradient(90% 120% at 100% 100%,hsl(${(h + 60) % 360} 95% 55% / .85),transparent 58%),radial-gradient(60% 80% at 70% 20%,hsl(${(h + 300) % 360} 90% 65% / .5),transparent 60%),hsl(${h} 60% 10%)`;
 }
 const tints = new Map();
+// Main colour of an image as a hue (images are same-origin or data: URLs, so the canvas can read them).
+function imgHue(src) {
+  if (!src) return Promise.resolve(null);
+  if (tints.has(src)) return Promise.resolve(tints.get(src));
+  return new Promise((res) => {
+    const im = new Image(); im.onload = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = c.height = 12; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 12, 12);
+        const d = x.getImageData(0, 0, 12, 12).data; let bx = 0, by = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const R = d[i] / 255, G = d[i + 1] / 255, B = d[i + 2] / 255, mx = Math.max(R, G, B), mn = Math.min(R, G, B), sat = mx - mn;
+          if (sat < 0.08) continue;
+          const h = mx === R ? ((G - B) / sat) % 6 : mx === G ? (B - R) / sat + 2 : (R - G) / sat + 4, a = h * Math.PI / 3;
+          bx += Math.cos(a) * sat; by += Math.sin(a) * sat;
+        }
+        const hh = bx || by ? Math.round((Math.atan2(by, bx) * 180 / Math.PI + 360) % 360) : null; tints.set(src, hh); res(hh);
+      } catch { tints.set(src, null); res(null); }
+    };
+    im.onerror = () => res(null); im.src = src;
+  });
+}
 function tintCards() {
   $$('#track .tb.ti img').forEach((im) => {
     const fit = () => im.naturalWidth && im.parentNode.classList.toggle('wide', im.naturalWidth / im.naturalHeight > 2.2);
@@ -424,7 +445,7 @@ async function pageExplore() {
   const flat = () => { $('#journey')?.classList.add('flat'); startSphere($('#bloch')); };
   let three = null;
   if (gl && !reduce && typeof __HERO3D__ === 'string') {
-    import(__HERO3D__).then((m) => { if (!$('#j3d')) return; three = m.mount($('#j3d')); sphere.three = three; $('#journey').classList.add('live3d'); onScroll(); }).catch(flat);
+    import(__HERO3D__).then((m) => { if (!$('#j3d')) return; three = m.mount($('#j3d')); sphere.three = three; const off = () => { if ($('#j3d')) return; three?.destroy(); if (sphere.three === three) sphere.three = null; three = null; removeEventListener('hashchange', off); }; addEventListener('hashchange', off); $('#journey').classList.add('live3d'); onScroll(); }).catch(flat);
   } else flat();
   const panels = $$('#journey .jp');
   const onScroll = () => {
@@ -759,7 +780,7 @@ async function pageCoin(addr, fresh = false) {
   const livePanel = fresh ? `<div class="live" role="status"><div class="lvt">$${esc(info.symbol.toUpperCase())} is live</div><p class="lvd" id="lvd"></p>
       <div class="links">${ext}<a href="${share}" target="_blank" rel="noopener" class="btn sm">Share on X</a></div></div>` : '';
   const seg = (id, opts, cur) => `<span class="seg" id="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join('')}</span>`;
-  view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap cp">
+  view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap cp"><div class="cpfx" id="cpfx" aria-hidden="true"></div>
   <header class="cph">
     <div class="cpid">${avatar(info.symbol, info)}<div class="cpn"><div class="cpt"><h1>${esc(info.name)}</h1><span class="tick">$${esc(info.symbol.toUpperCase())}</span><span class="socials" id="socials"></span></div>
       <div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div></div></div>
@@ -999,9 +1020,27 @@ async function pageCoin(addr, fresh = false) {
       await whoOf(trades, () => { if (coinUi.tab !== 'holders') drawTab(); });
     } catch { if ($('#chnote')) $('#chnote').textContent = "Couldn't load trades right now."; }
   }
+  // Living backdrop: a spiral of particles in the coin's colours; every new trade sends a wave through it.
+  let fx = null, seenN = -1;
+  const can3d = !matchMedia('(prefers-reduced-motion: reduce)').matches && typeof __HERO3D__ === 'string'
+    && (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
+  if (can3d) import(__HERO3D__).then((m) => {
+    if (!$('#cpfx')) return;
+    fx = m.mount($('#cpfx'), { mode: 'coin', hue: hue(coin) }); $('#cpfx').classList.add('on');
+    imgHue(info.meta?.image).then((h) => fx?.setHue(h));
+    const last = trades[trades.length - 1]; setTimeout(() => fx?.pulse(last ? last.buy : true, 0.8), 500);
+    const off = () => { if (location.hash.includes(coin)) return; fx?.destroy(); fx = null; removeEventListener('hashchange', off); };
+    addEventListener('hashchange', off);
+  }).catch(() => {});
+  const waves = () => {
+    if (seenN >= 0 && trades.length > seenN) trades.slice(seenN).slice(-4).forEach((t, i) => setTimeout(() => {
+      const e = Number(formatEther(t.eth)); fx?.pulse(t.buy, Math.min(1.8, Math.max(0.6, 0.9 + Math.log10(Math.max(e, 0.001) / 0.05) * 0.4)));
+    }, i * 1100));
+    seenN = trades.length;
+  };
   paintSide();
-  await refresh(); quote(); await load(); creatorFees(); loadHolders();
-  const iv = setInterval(() => { if (!location.hash.includes(coin)) return clearInterval(iv); refresh(); load(); }, 15000);
+  await refresh(); quote(); await load(); waves(); creatorFees(); loadHolders();
+  const iv = setInterval(async () => { if (!location.hash.includes(coin)) return clearInterval(iv); refresh(); await load(); waves(); }, 15000);
   const hv = setInterval(() => { if (!location.hash.includes(coin)) return clearInterval(hv); loadHolders(); creatorFees(); }, 120000);
 }
 
