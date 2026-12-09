@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-aAZiJ1VpN48LWPg6I3/UldXHrTCGiYmxUpvTSo6HoKM=' 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://ethereum-sepolia-rpc.publicnode.com https://ethereum-rpc.publicnode.com https://gateway.tenderly.co; img-src 'self' data: blob:; frame-src https://dexscreener.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-IxG3DVVwmVTm484SNO0riGEGijv890EeYZULbVO5tfg=' 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://ethereum-sepolia-rpc.publicnode.com https://ethereum-rpc.publicnode.com https://gateway.tenderly.co; img-src 'self' data: blob:; frame-src https://dexscreener.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Sleeve · coins with a break switch, on Ethereum</title>
 <meta name="description" content="Launch a coin on Ethereum in one transaction. Liquidity locked for good, with an onchain break alarm and hash-based backup keys.">
@@ -187,7 +187,7 @@ section.wrap:has(.live){padding-bottom:0}section.wrap:empty{display:none}.two.ti
 
 /* coin page */
 .cp{padding-top:8px;position:relative;isolation:isolate}
-.cpfx{position:absolute;left:-40px;right:-40px;top:-170px;height:420px;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.6s ease;--m:linear-gradient(#000 60%,transparent),linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect;-webkit-mask-image:var(--m);mask-image:var(--m)}
+.cpfx{position:absolute;left:-40px;right:-40px;top:-34px;height:330px;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.6s ease;--m:linear-gradient(transparent,#000 24%,#000 58%,transparent),linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);-webkit-mask-composite:source-in;mask-composite:intersect;-webkit-mask-image:var(--m);mask-image:var(--m)}
 .cp .cph{padding:30px 0 40px}
 .cpfx.on{opacity:1}.cpfx canvas{width:100%!important;height:100%!important;display:block}
 .cps b{text-shadow:0 0 18px rgba(0,0,0,.9),0 0 4px rgba(0,0,0,.8)}
@@ -440,7 +440,7 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
 float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n2(p);p=p*2.03+17.;a*=.5;}return s;}
 void main(){
-  vec2 p=(gl_FragCoord.xy-vec2(.5*R.x+M.x*R.x*.06,R.y*1.12))/R.y;float a=atan(p.x,-p.y),r=length(p);
+  vec2 p=(gl_FragCoord.xy-vec2(.5*R.x+M.x*R.x*.06,R.y*1.3))/R.y;float a=atan(p.x,-p.y),r=length(p);
   float pul=P<4.?exp(-P*1.1)*K:0.;vec3 pc=mix(vec3(1.,.42,.22),vec3(.3,1.,.68),B);
   float ry=pow(fbm(vec2(a*7.,T*.08)),2.2)*1.8+pow(fbm(vec2(a*19.+3.,T*.13)),3.)*1.2;
   float fall=exp(-r*1.05)*smoothstep(.15,.6,r);
