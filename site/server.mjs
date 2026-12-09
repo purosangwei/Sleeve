@@ -11,7 +11,7 @@ import { startCoinIndex, coinsRoute } from './coins-index.bundle.mjs';
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const PORT = Number(process.env.PORT || 10000);
 const JWT = process.env.PINATA_JWT || '';
-const MAX_BODY = 1.6 * 1024 * 1024, MAX_IMG = 1024 * 1024;
+const MAX_BODY = 4.5 * 1024 * 1024, MAX_IMG = 4 * 1024 * 1024; // GIFs as sent; other images arrive resized by the page
 const IMG_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' };
 // IPFS reads go through here: files pinned by this server are kept, others are fetched once from public gateways and kept.
 const CACHE_DIR = path.join(process.env.TMPDIR || '/tmp', 'sleeve-ipfs'); fs.mkdirSync(CACHE_DIR, { recursive: true });
@@ -64,7 +64,7 @@ async function handlePin(req, res) {
   const send = (code, obj) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); };
   if (!JWT) return send(503, { error: 'Image uploads are switched off right now.' });
   if (limited(ip)) return send(429, { error: 'Too many uploads. Try again in a while.' });
-  if (Number(req.headers['content-length'] || 0) > MAX_BODY) return send(413, { error: 'Keep the image under 1 MB.' });
+  if (Number(req.headers['content-length'] || 0) > MAX_BODY) return send(413, { error: 'Keep the image under 4 MB.' });
   let fd;
   try { fd = await new Request('http://x/', { method: 'POST', headers: req.headers, body: req, duplex: 'half' }).formData(); }
   catch { return send(400, { error: 'Bad upload.' }); }
@@ -76,7 +76,7 @@ async function handlePin(req, res) {
   try {
     let image = '';
     if (img && typeof img === 'object' && img.size) {
-      if (img.size > MAX_IMG) return send(413, { error: 'Keep the image under 1 MB.' });
+      if (img.size > MAX_IMG) return send(413, { error: 'Keep the image under 4 MB.' });
       const ext = IMG_TYPES[img.type]; if (!ext) return send(400, { error: 'PNG, JPG, GIF or WebP only.' });
       const head = new Uint8Array(await img.slice(0, 12).arrayBuffer()); // check the file really is that kind of image
       const ok = ext === 'png' ? head[0] === 0x89 && head[1] === 0x50 : ext === 'jpg' ? head[0] === 0xff && head[1] === 0xd8 : ext === 'gif' ? head[0] === 0x47 && head[1] === 0x49 : head[8] === 0x57 && head[9] === 0x45;

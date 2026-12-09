@@ -329,6 +329,19 @@ function roll(el, to, fmt) {
   requestAnimationFrame(step);
 }
 
+// Big photos are resized in the browser to 1200 px (WebP, or JPEG where WebP isn't supported) so every coin loads fast.
+// GIFs are kept as they are so they stay animated.
+async function shrink(f) {
+  if (f.type === 'image/gif') return f;
+  const bmp = await createImageBitmap(f);
+  const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height)), w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+  if (k === 1 && f.size < 600 * 1024) return f;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
+  let blob = await new Promise((r) => cv.toBlob(r, 'image/webp', 0.9));
+  if (!blob || blob.type !== 'image/webp') blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.9));
+  const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+  return new File([blob], f.name.replace(/\.[^.]+$/, '') + '.' + ext, { type: blob.type });
+}
 async function pageExplore() {
   view().innerHTML = `<section class="hero"><div class="wrap herow">
       <div class="hcopy"><h1 class="htl">Coins that outlive<br>a broken key</h1>
@@ -475,7 +488,7 @@ async function pageLaunch() {
         <span class="row1 tg" id="feeTo"><button type="button" class="val sm" data-v="me" aria-pressed="true">Me</button><button type="button" class="val sm" data-v="wallet" aria-pressed="false">Another wallet</button><button type="button" class="val sm" data-v="x" aria-pressed="false">An account</button>${NET.buyback ? '<button type="button" class="val sm" data-v="holders" aria-pressed="false">Holders</button>' : ''}</span>
         <input class="val sm" id="feeAddr" placeholder="0x…" hidden><span class="row1 acct" id="feeXw" hidden><span class="sortw"><button type="button" class="srt sm" id="feeP" data-v="x" aria-haspopup="listbox" aria-expanded="false" aria-label="Platform"><span id="feePL">X</span><svg width="11" height="7" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="#8C9BB8" stroke-width="1.3"/></svg></button><span class="menu2 lft" id="feePM" role="listbox" hidden><button type="button" role="option" data-v="x" aria-selected="true">X</button><button type="button" role="option" data-v="github" aria-selected="false">GitHub</button><button type="button" role="option" data-v="tiktok" aria-selected="false">TikTok</button><button type="button" role="option" data-v="fomo" aria-selected="false">Fomo</button></span></span><span class="u sm" style="margin:0" id="feeAt">@</span><input class="val sm" id="feeX" placeholder="handle"></span>
         <span class="hint" id="feeToHint">Your connected wallet</span></div>
-      <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">Required. PNG, JPG or GIF, under 1 MB</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+      <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">Required. PNG, JPG, WebP or GIF</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
       <label class="gf c4"><span class="lbl">About</span><textarea class="val sm" id="about" maxlength="280" rows="3" placeholder="One line people read first"></textarea></label>
       <details class="c6 more"><summary>Links</summary><div class="grid">
         <label class="gf c2"><span class="lbl">X</span><input class="val sm" id="lx" placeholder="@yourcoin" data-k="x"><span class="hint" id="lxH"></span></label>
@@ -508,8 +521,12 @@ async function pageLaunch() {
   $('#imgFile').addEventListener('change', (e) => {
     const f = e.target.files[0]; image = null; const ph = $('#picHint');
     if (!f) return;
-    if (f.size > 1024 * 1024) { ph.textContent = 'Keep it under 1 MB'; ph.className = 'hint bad'; return; }
-    image = f; ph.textContent = f.name.slice(0, 28); ph.className = 'hint'; $('#pic').classList.remove('need');
+    const gif = f.type === 'image/gif';
+    if (f.size > (gif ? 4 : 15) * 1024 * 1024) { ph.textContent = gif ? 'GIFs up to 4 MB' : 'Images up to 15 MB'; ph.className = 'hint bad'; return; }
+    ph.textContent = 'Preparing…'; ph.className = 'hint';
+    shrink(f).then((out) => {
+      image = out; ph.textContent = `${f.name.slice(0, 22)} · ${Math.max(1, Math.round(out.size / 1024))} KB`; $('#pic').classList.remove('need');
+    }).catch(() => { ph.textContent = "Couldn't read that image"; ph.className = 'hint bad'; });
     const url = URL.createObjectURL(f); $('#pic').innerHTML = ''; const im = new Image(); im.src = url; im.alt = ''; $('#pic').append(im);
   });
   let vault = null, status = { live: 0n, fee: 0n, full: false }, seq = 0;
