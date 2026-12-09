@@ -391,7 +391,7 @@ async function pageExplore() {
   };
   const drawStrip = () => {
     const nowS = Date.now() / 1000;
-    const top = [...coins].filter((c) => shown(c, nowS)).sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
+    const top = [...coins].filter((c) => shown(c, nowS) && c.uri !== '' && (c.meta ? c.meta.image : true)).sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
     if (!top.length) { $('.strip').hidden = true; return; }
     const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" data-img="${c.meta?.image ? esc(c.meta.image) : ''}" style="--h:${hue(c.coin)};--d:${(i * 0.9).toFixed(1)}s" aria-label="${esc(c.name)}, number ${i + 1}"><i class="tbg" style="${c.meta?.image ? `background-image:url('${esc(c.meta.image)}')` : banner(c)}"></i>${c.meta?.image ? `<div class="tb ti"><i style="background-image:url('${esc(c.meta.image)}')"></i><img src="${esc(c.meta.image)}" alt=""></div>` : `<div class="tb" style="${banner(c)}"></div>`}
       <div class="tp"><div class="tk"><span>${esc(c.symbol.toUpperCase())}<i>MARKET CAP</i></span><i>TRENDING</i></div>
@@ -475,7 +475,7 @@ async function pageLaunch() {
         <span class="row1 tg" id="feeTo"><button type="button" class="val sm" data-v="me" aria-pressed="true">Me</button><button type="button" class="val sm" data-v="wallet" aria-pressed="false">Another wallet</button><button type="button" class="val sm" data-v="x" aria-pressed="false">An account</button>${NET.buyback ? '<button type="button" class="val sm" data-v="holders" aria-pressed="false">Holders</button>' : ''}</span>
         <input class="val sm" id="feeAddr" placeholder="0x…" hidden><span class="row1 acct" id="feeXw" hidden><span class="sortw"><button type="button" class="srt sm" id="feeP" data-v="x" aria-haspopup="listbox" aria-expanded="false" aria-label="Platform"><span id="feePL">X</span><svg width="11" height="7" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="#8C9BB8" stroke-width="1.3"/></svg></button><span class="menu2 lft" id="feePM" role="listbox" hidden><button type="button" role="option" data-v="x" aria-selected="true">X</button><button type="button" role="option" data-v="github" aria-selected="false">GitHub</button><button type="button" role="option" data-v="tiktok" aria-selected="false">TikTok</button><button type="button" role="option" data-v="fomo" aria-selected="false">Fomo</button></span></span><span class="u sm" style="margin:0" id="feeAt">@</span><input class="val sm" id="feeX" placeholder="handle"></span>
         <span class="hint" id="feeToHint">Your connected wallet</span></div>
-      <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">PNG, JPG or GIF, under 1 MB</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+      <label class="gf c2 file img"><span class="lbl">Image</span><span class="pic" id="pic"><span>+</span></span><span class="hint" id="picHint">Required. PNG, JPG or GIF, under 1 MB</span><input type="file" id="imgFile" accept="image/png,image/jpeg,image/gif,image/webp"></label>
       <label class="gf c4"><span class="lbl">About</span><textarea class="val sm" id="about" maxlength="280" rows="3" placeholder="One line people read first"></textarea></label>
       <details class="c6 more"><summary>Links</summary><div class="grid">
         <label class="gf c2"><span class="lbl">X</span><input class="val sm" id="lx" placeholder="@yourcoin" data-k="x"><span class="hint" id="lxH"></span></label>
@@ -509,7 +509,7 @@ async function pageLaunch() {
     const f = e.target.files[0]; image = null; const ph = $('#picHint');
     if (!f) return;
     if (f.size > 1024 * 1024) { ph.textContent = 'Keep it under 1 MB'; ph.className = 'hint bad'; return; }
-    image = f; ph.textContent = f.name.slice(0, 28); ph.className = 'hint';
+    image = f; ph.textContent = f.name.slice(0, 28); ph.className = 'hint'; $('#pic').classList.remove('need');
     const url = URL.createObjectURL(f); $('#pic').innerHTML = ''; const im = new Image(); im.src = url; im.alt = ''; $('#pic').append(im);
   });
   let vault = null, status = { live: 0n, fee: 0n, full: false }, seq = 0;
@@ -579,6 +579,7 @@ async function pageLaunch() {
     const v = vals();
     if (!v.name) return note('Give it a name.', 'bad');
     if (!/^[A-Za-z0-9]{1,10}$/.test(v.tick)) return note('Tickers are 1 to 10 letters or numbers.', 'bad');
+    if (!image) { const ph = $('#picHint'); ph.textContent = 'Add an image to launch'; ph.className = 'hint bad'; $('#pic').classList.add('need'); $('#imgFile').focus(); return note('Every coin needs an image.', 'bad'); }
     let buy; try { buy = parseEther(v.buy || '0'); } catch { return note('Check the dev buy amount.', 'bad'); }
     const go = $('#go'); go.disabled = true;
     try {
