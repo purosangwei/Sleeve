@@ -114,7 +114,7 @@ function grid(n) {
 function galaxy(n) {
   const out = new Float32Array(n * 3), g = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
   for (let i = 0; i < n; i++) {
-    if (i < n * 0.22) { const u = Math.random() * 2 - 1, a = Math.random() * 6.2832, r = 0.55 * Math.cbrt(Math.random()), q = Math.sqrt(1 - u * u); out.set([q * Math.cos(a) * r, u * r * 0.85, q * Math.sin(a) * r], i * 3); continue; }
+    if (i < n * 0.12) { const u = Math.random() * 2 - 1, a = Math.random() * 6.2832, r = 0.55 * Math.cbrt(Math.random()), q = Math.sqrt(1 - u * u); out.set([q * Math.cos(a) * r, u * r * 0.85, q * Math.sin(a) * r], i * 3); continue; }
     const arm = i % 3, rr = 0.75 + Math.pow(Math.random(), 0.8) * 2.9, a = arm * 2.094 + rr * 1.35 + g() * 0.32;
     out.set([Math.cos(a) * rr + g() * 0.12, g() * (0.05 + 0.04 * rr), Math.sin(a) * rr + g() * 0.12], i * 3);
   }
@@ -147,7 +147,7 @@ export function mount(host, opts = {}) {
     uPx: { value: dpr * (small ? 1.6 : 1.9) }, uSize: { value: small ? 7.5 : 7.0 }, uBreak: { value: 1 },
     uPulseAmp: { value: 1 }, uRadial: { value: coin ? 1 : 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) },
     uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() } };
-  const setHue = (h) => { if (h == null) return; uni.uTint.value.copy(hsl(h, 0.85, 0.62)); uni.uTint2.value.copy(hsl(h + 38, 0.8, 0.7)); uni.uTintAmt.value = 0.72; };
+  const setHue = (h) => { if (h == null) return; uni.uTint.value.copy(hsl(h, 0.85, 0.62)); uni.uTint2.value.copy(hsl(h + 38, 0.8, 0.7)); uni.uTintAmt.value = 0.85; };
   if (coin) setHue(opts.hue);
   const mat = new ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: uni, transparent: true, depthWrite: false, blending: AdditiveBlending });
   const points = new Points(geo, mat); points.frustumCulled = false; scene.add(points);
@@ -183,13 +183,13 @@ export function mount(host, opts = {}) {
     const t = (now - t0) / 1000;
     if (coin) {
       uni.uTime.value = t;
-      const wide = host.clientWidth > 900, side = wide ? 0.4 : 0;
+      const wide = host.clientWidth > 900, side = wide ? -1.05 : 0;
       points.position.set(side, wide ? -0.5 : -0.2, 0);
       cam.set(mx * 0.45, (wide ? 1.15 : 1.6) + my * 0.25, wide ? 6.4 : 7.6); camera.position.lerp(cam, 0.05); camera.lookAt(0, 0, 0);
       if (now - last > 3500) target = 0;
       uni.uMouseStr.value += (target - uni.uMouseStr.value) * 0.07;
       ray.setFromCamera(ndc, camera); if (ray.ray.intersectPlane(plane, hit)) uni.uMouse.value.lerp(hit.sub(points.position), 0.25);
-      bloom.strength = small ? 0.6 : 0.85;
+      bloom.strength = small ? 0.5 : 0.7;
       composer.render(); return;
     }
     shown += (progress - shown) * 0.08;               // eased scroll
