@@ -26,14 +26,14 @@ export const seal = (r, key = TOKEN()) => crypto.createHmac('sha256', key).updat
 
 export const PLATFORMS = {
   x: {
-    name: 'X', id: () => process.env.X_CLIENT_ID, secret: () => process.env.X_CLIENT_SECRET,
+    name: 'X', id: () => (process.env.X_CLIENT_ID || '').trim(), secret: () => (process.env.X_CLIENT_SECRET || '').trim(),
     authorize: (s) => `https://x.com/i/oauth2/authorize?${new URLSearchParams({ response_type: 'code', client_id: s.id, redirect_uri: s.ret,
       scope: 'users.read tweet.read', state: s.state, code_challenge: s.challenge, code_challenge_method: 'S256' })}`,
     async user(code, s) {
       const r = await fetch('https://api.x.com/2/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded',
         authorization: 'Basic ' + Buffer.from(`${s.id}:${s.secret}`).toString('base64') },
         body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: s.ret, code_verifier: s.verifier }) });
-      const t = await r.json().catch(() => ({})); if (!t.access_token) { console.error('x token', r.status, t.error, t.error_description); throw new Error('X refused the sign-in'); }
+      const t = await r.json().catch(() => ({})); if (!t.access_token) { console.error('x token', r.status, t.error, t.error_description, 'idLen', s.id.length, 'secretLen', s.secret.length); throw new Error('X refused the sign-in'); }
       const me = await (await fetch('https://api.x.com/2/users/me', { headers: { authorization: 'Bearer ' + t.access_token } })).json();
       return { name: me?.data?.username, uid: me?.data?.id };
     },
