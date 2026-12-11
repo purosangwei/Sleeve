@@ -84,7 +84,8 @@ async function handlePin(req, res) {
       const icid = await pin(img, `${symbol}.${ext}`); image = 'ipfs://' + icid;
       keep(icid, img.type, Buffer.from(await img.arrayBuffer()));
     }
-    const meta = { name, symbol, description: clean(fd.get('description'), 280), image, website, twitter, telegram, showName: true, createdOn: 'Sleeve' };
+    const fee = String(fd.get('feeTo') || '').toLowerCase(), feeTo = /^(x|github|tiktok|fomo):[a-z0-9_.\/-]{1,140}$/.test(fee) ? fee : undefined;
+    const meta = { name, symbol, description: clean(fd.get('description'), 280), image, website, twitter, telegram, feeTo, showName: true, createdOn: 'Sleeve' };
     const body = JSON.stringify(meta), cid = await pin(new Blob([body], { type: 'application/json' }), `${symbol}.json`);
     keep(cid, 'application/json', Buffer.from(body));
     send(200, { uri: 'ipfs://' + cid, image });

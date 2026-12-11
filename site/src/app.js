@@ -702,9 +702,14 @@ async function pageLaunch() {
       const about = $('#about').value.trim(), lx = normLink('x', $('#lx').value), ltg = normLink('tg', $('#ltg').value), lweb = normLink('web', $('#lweb').value);
       const badL = [[lx, 'X'], [ltg, 'Telegram'], [lweb, 'Website']].find((x) => x[0] === null);
       if (badL) { $('details.more').open = true; throw new Error(`Check the ${badL[1]} link.`); }
-      if (image || about || lx || ltg || lweb) {
+      let feeTo = '';
+      if (v.fee && picked($('#feeTo')) === 'x') {
+        const pf = $('#feeP').dataset.v, h = $('#feeX').value.trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?github\.com\//i, '').replace(/\/+$/, '').toLowerCase();
+        feeTo = pf + ':' + h;
+      }
+      if (image || about || lx || ltg || lweb || feeTo) {
         note('Saving the image and links…');
-        const fd = new FormData();
+        const fd = new FormData(); if (feeTo) fd.append('feeTo', feeTo);
         fd.append('name', v.name); fd.append('symbol', v.tick); fd.append('description', about);
         fd.append('twitter', lx); fd.append('telegram', ltg); fd.append('website', lweb);
         if (image) fd.append('image', image);
@@ -835,7 +840,7 @@ async function pageCoin(addr, fresh = false) {
       <div><span class="lbl">Market cap</span><b id="sMc">…</b></div>
       <div><span class="lbl">24h</span><b id="sCh">…</b></div>
       <div><span class="lbl">24h volume</span><b id="sVol">…</b></div>
-      <div><span class="lbl">Creator fees</span><b id="sFee">…</b></div>
+      <div><span class="lbl">Creator fees</span><b id="sFee">…</b><span class="feeto" id="sFeeTo"></span></div>
       <div><span class="lbl">Holders</span><b id="sHold">…</b></div>
     </div>
   </header>
@@ -866,7 +871,7 @@ async function pageCoin(addr, fresh = false) {
       <div class="cinfo">
         <p class="about" id="about"></p>
         <div class="charts">${ext}</div>
-        <dl class="tdl"><div><dt>Fees waiting</dt><dd><span id="cPend">–</span> <button type="button" class="lnk" id="cCol" hidden>Collect</button></dd></div><div><dt>You hold</dt><dd id="cBal">–</dd></div><div><dt>Contract</dt><dd><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">${short(coin)}</a></dd></div></dl>
+        <dl class="tdl"><div id="feeRow" hidden><dt>Creator fees go to</dt><dd id="feeWho"></dd></div><div><dt>Fees waiting</dt><dd><span id="cPend">–</span> <button type="button" class="lnk" id="cCol" hidden>Collect</button></dd></div><div><dt>You hold</dt><dd id="cBal">–</dd></div><div><dt>Contract</dt><dd><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">${short(coin)}</a></dd></div></dl>
         <div class="bb" id="bb" hidden><span class="lbl">Holder buyback</span><span id="bbv"></span><button type="button" class="lnk" id="bbGo" hidden>Burn now</button></div>
       </div>
     </aside>
@@ -1058,6 +1063,39 @@ async function pageCoin(addr, fresh = false) {
       $('#sFee').title = eth(sum, 4) + ' ETH';
     } catch { $('#sFee').textContent = '–'; }
   }
+  // Who this coin's creator fees go to. An account is stored onchain only as a hash, so the name shown is one that
+  // hashes to it: the account the creator named at launch (saved with the coin's links), the coin's own X, or a known one.
+  async function feeRecipient() {
+    if (!NET.fees) return;
+    const PL = { ...PLAT, fomo: 'Fomo' };
+    try {
+      const [, bps, creator, handle] = await pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'coins', args: [coin] });
+      const to = $('#sFeeTo'), row = $('#feeRow'), who = $('#feeWho');
+      if (!to || !row) return;
+      let short_, full;
+      if (!bps) { short_ = ''; full = 'No creator fee'; }
+      else if (handle !== Z32) {
+        const m = (await info.metaP?.catch(() => null)) || info.meta || {};
+        const own = /(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})/i.exec(m.twitter || '')?.[1];
+        const tries = [m.feeTo, own && 'x:' + own, 'x:vitalikbuterin', 'x:ethereum', 'x:projecteleven'].filter(Boolean).map((t) => String(t).toLowerCase());
+        const hit = tries.map((t) => { const [pf, ...h] = t.split(':'); return { pf, h: h.join(':') }; }).find((t) => PL[t.pf] && handleHash(t.pf, t.h) === handle);
+        const [owed, bound] = await Promise.all([
+          pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'owedToHandle', args: [handle] }).catch(() => 0n),
+          pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'boundTo', args: [handle] }).catch(() => ZERO)]);
+        const status = bound !== ZERO ? `linked to <a href="${NET.explorer}/address/${bound}" target="_blank" rel="noopener">${short(bound)}</a>`
+          : owed ? `${eth(owed, 4)} ETH waiting for them to sign in` : 'paid once they sign in';
+        if (hit) {
+          const url = { x: 'https://x.com/', github: 'https://github.com/', tiktok: 'https://www.tiktok.com/@', fomo: 'https://fomo.family/' }[hit.pf] + hit.h;
+          const name = (hit.pf === 'github' ? '' : '@') + esc(hit.h);
+          short_ = `to <a href="${url}" target="_blank" rel="noopener">${name}</a>`;
+          full = `<a href="${url}" target="_blank" rel="noopener">${name}</a> on ${PL[hit.pf]}<br><span class="dim small">${status}</span>`;
+        } else { short_ = 'to an account'; full = `An account not named at launch<br><span class="dim small">${status}</span>`; }
+      } else if (creator === NET.buyback) { short_ = 'to holders'; full = 'Holders, through buyback and burn'; }
+      else if (creator !== ZERO) { short_ = `to ${short(creator)}`; full = `<a href="${NET.explorer}/address/${creator}" target="_blank" rel="noopener">${short(creator)}</a>`; }
+      else { short_ = ''; full = 'No creator fee'; }
+      to.innerHTML = short_; who.innerHTML = full; row.hidden = false;
+    } catch {}
+  }
   async function loadHolders() {
     try { holders = await holdersOf(info, trades[0]?.block); $('#sHold').textContent = String(holders.length); $('#hN').textContent = holders.length; if (coinUi.tab === 'holders') drawTab(); } catch { $('#sHold').textContent = '–'; }
   }
@@ -1089,7 +1127,7 @@ async function pageCoin(addr, fresh = false) {
     seenN = trades.length;
   };
   paintSide();
-  await refresh(); quote(); await load(); waves(); creatorFees(); loadHolders();
+  await refresh(); quote(); await load(); waves(); creatorFees(); feeRecipient(); loadHolders();
   const iv = setInterval(async () => { if (!location.hash.includes(coin)) return clearInterval(iv); refresh(); await load(); waves(); }, 15000);
   const hv = setInterval(() => { if (!location.hash.includes(coin)) return clearInterval(hv); loadHolders(); creatorFees(); }, 120000);
 }
