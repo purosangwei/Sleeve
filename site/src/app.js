@@ -835,12 +835,12 @@ async function pageCoin(addr, fresh = false) {
   view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap cp">
   <header class="cph">
     <div class="cpid">${avatar(info.symbol, info)}<div class="cpn"><div class="cpt"><h1>${esc(info.name)}</h1><span class="tick">$${esc(info.symbol.toUpperCase())}</span><span class="socials" id="socials"></span></div>
-      <div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div></div></div>
+      <div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div><div class="feecard" id="feeCard" hidden></div></div></div>
     <div class="cps" aria-live="polite">
       <div><span class="lbl">Market cap</span><b id="sMc">…</b></div>
       <div><span class="lbl">24h</span><b id="sCh">…</b></div>
       <div><span class="lbl">24h volume</span><b id="sVol">…</b></div>
-      <div><span class="lbl">Creator fees</span><b id="sFee">…</b><span class="feeto" id="sFeeTo"></span></div>
+      <div><span class="lbl">Creator fees</span><b id="sFee">…</b></div>
       <div><span class="lbl">Holders</span><b id="sHold">…</b></div>
     </div>
   </header>
@@ -871,7 +871,7 @@ async function pageCoin(addr, fresh = false) {
       <div class="cinfo">
         <p class="about" id="about"></p>
         <div class="charts">${ext}</div>
-        <dl class="tdl"><div id="feeRow" hidden><dt>Creator fees go to</dt><dd id="feeWho"></dd></div><div><dt>Fees waiting</dt><dd><span id="cPend">–</span> <button type="button" class="lnk" id="cCol" hidden>Collect</button></dd></div><div><dt>You hold</dt><dd id="cBal">–</dd></div><div><dt>Contract</dt><dd><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">${short(coin)}</a></dd></div></dl>
+        <dl class="tdl"><div><dt>Fees waiting</dt><dd><span id="cPend">–</span> <button type="button" class="lnk" id="cCol" hidden>Collect</button></dd></div><div><dt>You hold</dt><dd id="cBal">–</dd></div><div><dt>Contract</dt><dd><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">${short(coin)}</a></dd></div></dl>
         <div class="bb" id="bb" hidden><span class="lbl">Holder buyback</span><span id="bbv"></span><button type="button" class="lnk" id="bbGo" hidden>Burn now</button></div>
       </div>
     </aside>
@@ -1068,13 +1068,15 @@ async function pageCoin(addr, fresh = false) {
   async function feeRecipient() {
     if (!NET.fees) return;
     const PL = { ...PLAT, fomo: 'Fomo' };
+    const card = $('#feeCard'); if (!card) return;
+    const XLOGO = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.68l7.73-8.84L1.25 2.25h6.83l4.71 6.23zm-1.16 17.52h1.83L7.08 4.13H5.12z"/></svg>';
     try {
       const [, bps, creator, handle] = await pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'coins', args: [coin] });
-      const to = $('#sFeeTo'), row = $('#feeRow'), who = $('#feeWho');
-      if (!to || !row) return;
-      let short_, full;
-      if (!bps) { short_ = ''; full = 'No creator fee'; }
-      else if (handle !== Z32) {
+      if (!bps) { card.hidden = true; return; }
+      const pend = await pub.readContract({ address: NET.launchpad, abi: LPF, functionName: 'pending', args: [coin] }).catch(() => 0n);
+      const share = pend * BigInt(bps) / BigInt(100 + 30 + Number(bps));   // this coin's creator share still in the pool
+      let ico, who, sub, amt = null, cta = '';
+      if (handle !== Z32) {
         const m = (await info.metaP?.catch(() => null)) || info.meta || {};
         const own = /(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})/i.exec(m.twitter || '')?.[1];
         const tries = [m.feeTo, own && 'x:' + own, 'x:vitalikbuterin', 'x:ethereum', 'x:projecteleven'].filter(Boolean).map((t) => String(t).toLowerCase());
@@ -1082,18 +1084,24 @@ async function pageCoin(addr, fresh = false) {
         const [owed, bound] = await Promise.all([
           pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'owedToHandle', args: [handle] }).catch(() => 0n),
           pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'boundTo', args: [handle] }).catch(() => ZERO)]);
-        const status = bound !== ZERO ? `linked to <a href="${NET.explorer}/address/${bound}" target="_blank" rel="noopener">${short(bound)}</a>`
-          : owed ? `${eth(owed, 4)} ETH waiting for them to sign in` : 'paid once they sign in';
-        if (hit) {
-          const url = { x: 'https://x.com/', github: 'https://github.com/', tiktok: 'https://www.tiktok.com/@', fomo: 'https://fomo.family/' }[hit.pf] + hit.h;
-          const name = (hit.pf === 'github' ? '' : '@') + esc(hit.h);
-          short_ = `to <a href="${url}" target="_blank" rel="noopener">${name}</a>`;
-          full = `<a href="${url}" target="_blank" rel="noopener">${name}</a> on ${PL[hit.pf]}<br><span class="dim small">${status}</span>`;
-        } else { short_ = 'to an account'; full = `An account not named at launch<br><span class="dim small">${status}</span>`; }
-      } else if (creator === NET.buyback) { short_ = 'to holders'; full = 'Holders, through buyback and burn'; }
-      else if (creator !== ZERO) { short_ = `to ${short(creator)}`; full = `<a href="${NET.explorer}/address/${creator}" target="_blank" rel="noopener">${short(creator)}</a>`; }
-      else { short_ = ''; full = 'No creator fee'; }
-      to.innerHTML = short_; who.innerHTML = full; row.hidden = false;
+        amt = owed + (bound === ZERO ? share : 0n);
+        const url = hit ? { x: 'https://x.com/', github: 'https://github.com/', tiktok: 'https://www.tiktok.com/@', fomo: 'https://fomo.family/' }[hit.pf] + hit.h : '';
+        ico = !hit || hit.pf === 'x' ? XLOGO : `<b>${PL[hit.pf][0]}</b>`;
+        who = hit ? `<a href="${url}" target="_blank" rel="noopener">${hit.pf === 'github' ? '' : '@'}${esc(hit.h)}</a>` : 'an account';
+        sub = bound !== ZERO ? `Linked to ${short(bound)}` : amt ? 'Waiting for them to claim' : 'Paid out once they sign in';
+        if (bound === ZERO || owed) cta = `<a class="fcta" href="#/fees">${bound === ZERO ? 'Claim' : 'Withdraw'}</a>`;
+      } else if (creator === NET.buyback) {
+        ico = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3v18M5 10l7-7 7 7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+        who = 'Holders'; sub = 'Bought back and burnt';
+      } else {
+        ico = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 12.5h2" stroke="currentColor" stroke-width="1.8"/></svg>';
+        who = `<a href="${NET.explorer}/address/${creator}" target="_blank" rel="noopener">${short(creator)}</a>`;
+        const owedW = await pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'owedToWallet', args: [creator] }).catch(() => 0n);
+        amt = owedW + share; sub = 'Creator wallet';
+      }
+      card.innerHTML = `<span class="fico">${ico}</span><span class="fwho"><span class="flbl">Creator fees go to</span><span class="fname">${who}</span><span class="fsub">${sub}</span></span>`
+        + (amt != null ? `<span class="famt"><b>${eth(amt, 4)}</b><span>ETH waiting</span></span>` : '') + cta;
+      card.hidden = false;
     } catch {}
   }
   async function loadHolders() {
