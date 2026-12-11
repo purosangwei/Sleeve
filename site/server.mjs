@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { attestRoutes } from './attest.mjs';
-import { startCoinIndex, coinsRoute } from './coins-index.bundle.mjs';
+import { startCoinIndex, coinsRoute, coinRoute } from './coins-index.bundle.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'dist');
 const PORT = Number(process.env.PORT || 10000);
@@ -95,6 +95,7 @@ http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'POST' && url.pathname === '/api/pin') return void handlePin(req, res);
   if (req.method === 'GET' && url.pathname === '/api/coins') return void coinsRoute(req, res);
+  { const m = req.method === 'GET' && url.pathname.match(/^\/api\/coin\/(0x[0-9a-fA-F]{40})$/); if (m) return void coinRoute(req, res, m[1]); }
   if (url.pathname.startsWith('/auth/') || url.pathname.startsWith('/api/attest/')) { if (attestRoutes(req, res, url)) return; }
   const m = /^\/ipfs\/([A-Za-z0-9]+)$/.exec(url.pathname);
   if (req.method === 'GET' && m && CID.test(m[1])) {

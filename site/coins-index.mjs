@@ -26,6 +26,67 @@ const feesAll = {};               // coin -> every fee it has ever paid (for all
 const HANDLES = parseAbi(['function owedToHandle(bytes32) view returns (uint256)', 'function owedToWallet(address) view returns (uint256)']);
 let scanned = (NET.fromBlock || 0n) - 1n, snapshot = null, busy = false;
 
+// ---------- per-coin trades and holders (for coin pages) ----------
+// Each coin's swaps (from the pool manager) and token transfers since launch, kept in memory and topped up every pass,
+// so a coin page needs one request instead of scanning history from the browser.
+const PM = '0x000000000004444c5dc75cB358380D2e3dE08A90';
+const EV_SWAP = parseAbiItem('event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)');
+const EV_XFER = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
+const books = new Map();          // coin -> { from, trades: [], bal: Map, json }
+const blockTs = new Map(), txFrom = new Map();
+const lc = (a) => a.toLowerCase();
+
+async function rangeLogs(args, from, to) {
+  const out = [];
+  for (let lo = from; lo <= to; lo += 9000n) {
+    const hi = lo + 8999n < to ? lo + 8999n : to;
+    let got; for (let i = 0; i < 3 && !got; i++) got = await hist.getLogs({ ...args, fromBlock: lo, toBlock: hi }).catch(() => null);
+    if (!got) throw new Error('logs unavailable');
+    out.push(...got);
+  }
+  return out;
+}
+async function tsOf(b) {
+  if (!blockTs.has(b)) blockTs.set(b, hist.getBlock({ blockNumber: b }).then((x) => Number(x.timestamp)).catch(() => { blockTs.delete(b); return 0; }));
+  return blockTs.get(b);
+}
+async function fromOf(tx) {
+  if (!txFrom.has(tx)) txFrom.set(tx, hist.getTransaction({ hash: tx }).then((x) => x.from).catch(() => { txFrom.delete(tx); return null; }));
+  return txFrom.get(tx);
+}
+async function indexCoin(c, head) {
+  if (!c.block) return;
+  let b = books.get(c.coin);
+  if (!b) { b = { from: c.block, trades: [], bal: new Map(), json: null }; books.set(c.coin, b); }
+  if (b.from > head && b.json) return;
+  const [swaps, xfers] = await Promise.all([
+    rangeLogs({ address: PM, event: EV_SWAP, args: { id: poolId(c.coin) } }, b.from, head),
+    rangeLogs({ address: c.coin, event: EV_XFER }, b.from, head),
+  ]);
+  const fresh = [];
+  for (const l of swaps) {
+    const a0 = l.args.amount0, a1 = l.args.amount1, buy = a0 < 0n;
+    fresh.push({ buy, eth: String(buy ? -a0 : a0), coins: String(buy ? a1 : -a1), sqrtP: String(l.args.sqrtPriceX96), block: String(l.blockNumber), tx: l.transactionHash, idx: l.logIndex, _b: l.blockNumber });
+  }
+  for (let i = 0; i < fresh.length; i += 16) {
+    await Promise.all(fresh.slice(i, i + 16).map(async (t) => { t.ts = await tsOf(t._b); t.who = await fromOf(t.tx); delete t._b; }));
+  }
+  b.trades.push(...fresh);
+  for (const l of xfers) {
+    const f = lc(l.args.from), t = lc(l.args.to), v = l.args.value;
+    if (f !== ZERO) b.bal.set(f, (b.bal.get(f) || 0n) - v);
+    b.bal.set(t, (b.bal.get(t) || 0n) + v);
+  }
+  b.from = head + 1n;
+  const holders = [...b.bal].filter(([a, v]) => v > 0n && a !== ZERO).sort((x, y) => (y[1] > x[1] ? 1 : -1)).map(([a, v]) => [a, String(v)]);
+  b.json = JSON.stringify({ head: String(head), trades: b.trades, holders });
+}
+export function coinRoute(req, res, addr) {
+  const b = books.get([...coins.keys()].find((k) => lc(k) === lc(addr)) || '');
+  if (!b || !b.json) { res.writeHead(404, { 'content-type': 'application/json' }); res.end('{"error":"not indexed yet"}'); return; }
+  res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'public, max-age=5' }); res.end(b.json);
+}
+
 async function logs(event, from, to) {
   const out = [];
   for (let lo = from; lo <= to; lo += 9000n) {
@@ -46,7 +107,7 @@ async function refresh() {
       const [launched, fee] = await Promise.all([logs(EV_LAUNCH, from, head), logs(EV_FEE, from, head)]);
       const times = new Map();
       for (const l of launched) if (!times.has(l.blockNumber)) times.set(l.blockNumber, hist.getBlock({ blockNumber: l.blockNumber }).then((b) => Number(b.timestamp)));
-      for (const l of launched) { const c = l.args.coin; const prev = coins.get(c) || {}; coins.set(c, { ...prev, coin: c, ts: await times.get(l.blockNumber) }); }
+      for (const l of launched) { const c = l.args.coin; const prev = coins.get(c) || {}; coins.set(c, { ...prev, coin: c, ts: await times.get(l.blockNumber), block: l.blockNumber }); }
       for (const l of fee) { feesAll[l.args.coin] = (feesAll[l.args.coin] || 0n) + l.args.amount; if (l.blockNumber >= dayAgo) fees.push({ coin: l.args.coin, amount: l.args.amount, block: l.blockNumber }); }
       scanned = head;
     }
@@ -81,6 +142,7 @@ async function refresh() {
     const alarm = NET.alarm ? await live.getBalance({ address: NET.alarm }).catch(() => 0n) : 0n;
     const stats = { allVol: String(allVol), allFees: String(allFees), research: String(research), alarm: String(alarm), coins: list.length };
     snapshot = JSON.stringify({ at: Math.floor(Date.now() / 1000), head: String(head), stats, coins: list });
+    for (const c of coins.values()) { try { await indexCoin(c, head); } catch (e) { console.error('coin book', c.symbol, e.shortMessage || e.message); } }
   } catch (e) { console.error('coins index:', e.shortMessage || e.message); }
   finally { busy = false; }
 }

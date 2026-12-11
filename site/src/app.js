@@ -1120,7 +1120,21 @@ async function tsOfBlock(b) {
 async function loadTrades(info) {
   const coin = info.coin, id = poolId(coin);
   let st = tradeCache.get(coin);
-  if (!st) { st = { from: await launchBlock(coin), trades: [] }; tradeCache.set(coin, st); }
+  if (!st) {
+    // The server keeps every coin's trades and holders: start from its copy, then only read the blocks since.
+    st = { from: null, trades: [] };
+    try {
+      const r = await fetch('/api/coin/' + coin);
+      if (r.ok) {
+        const d = await r.json();
+        st.trades = d.trades.map((t) => ({ buy: t.buy, eth: BigInt(t.eth), coins: BigInt(t.coins), mc: mcWei(info.supply, BigInt(t.sqrtP)), block: BigInt(t.block),
+          tx: t.tx, idx: t.idx, ts: t.ts || undefined, who: t.who ? getAddress(t.who) : undefined }));
+        st.from = st.srvFrom = BigInt(d.head) + 1n; st.srvHolders = d.holders;
+      }
+    } catch {}
+    if (st.from == null) st.from = await launchBlock(coin);
+    tradeCache.set(coin, st);
+  }
   const head = await pub.getBlockNumber();
   for (let lo = st.from; lo <= head; lo += 9001n) {
     const hi = lo + 9000n < head ? lo + 9000n : head;
@@ -1152,7 +1166,12 @@ const EV_XFER = parseAbi(['event Transfer(address indexed from, address indexed 
 const holderCache = new Map();
 async function holdersOf(info, fromBlock) {
   let st = holderCache.get(info.coin);
-  if (!st) { st = { from: fromBlock ?? await launchBlock(info.coin), bal: new Map() }; holderCache.set(info.coin, st); }
+  if (!st) {
+    const srv = tradeCache.get(info.coin);
+    st = srv?.srvHolders ? { from: srv.srvFrom, bal: new Map(srv.srvHolders.map(([a, v]) => [getAddress(a), BigInt(v)])) }
+      : { from: fromBlock ?? await launchBlock(info.coin), bal: new Map() };
+    holderCache.set(info.coin, st);
+  }
   const head = await pub.getBlockNumber();
   for (let lo = st.from; lo <= head; lo += 9001n) {
     const hi = lo + 9000n < head ? lo + 9000n : head;
