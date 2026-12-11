@@ -2,13 +2,23 @@
 // Covers the core contracts in deployments/mainnet.json and every coin the launchpad has made.
 // Needs ETHERSCAN_KEY=... in the .env next to this file (free key: etherscan.io > your account > API Keys).
 // Run: node verify-all-etherscan.mjs        (no packages needed; reads only, sends source code to Etherscan)
+//      With no key in .env it asks for one (pasted keys don't show and aren't saved).
 import fs from 'node:fs';
+import readline from 'node:readline';
 
 const envFile = new URL('./.env', import.meta.url);
 const env = fs.existsSync(envFile) ? Object.fromEntries(fs.readFileSync(envFile, 'utf8').split('\n')
   .filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])) : {};
-const KEY = env.ETHERSCAN_KEY || process.env.ETHERSCAN_KEY;
-if (!KEY) { console.log('Add ETHERSCAN_KEY=yourkey to .env first'); process.exit(1); }
+function ask(q) {
+  return new Promise((res) => {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    rl._writeToOutput = (s) => { if (s.includes(q)) process.stdout.write(s); };
+    rl.question(q, (a) => { rl.close(); process.stdout.write('\n'); res(a.trim()); });
+  });
+}
+let KEY = env.ETHERSCAN_KEY || process.env.ETHERSCAN_KEY || '';
+if (!KEY || KEY === 'yourkey') KEY = await ask('Paste your Etherscan API key (etherscan.io/myapikey), then Enter: ');
+if (!/^[A-Z0-9]{30,40}$/i.test(KEY)) { console.log('That doesn\'t look like an Etherscan API key (34 letters and numbers).'); process.exit(1); }
 
 const API = 'https://api.etherscan.io/v2/api?chainid=1';
 const RPC = 'https://ethereum-rpc.publicnode.com';
@@ -57,6 +67,8 @@ async function verify(label, addr) {
   console.log(`${label}: still pending on Etherscan; run again later to check`);
 }
 
+const probe = await (await fetch(`${API}&module=contract&action=getsourcecode&address=${dep.launchpad}&apikey=${KEY}`)).json();
+if (probe.status !== '1') { console.log('Etherscan refused the key: ' + probe.result + '\nCheck it at etherscan.io/myapikey. If it says too many attempts, wait a few minutes.'); process.exit(1); }
 for (const k of CORE) { await verify(k, dep[k]); await sleep(600); }
 for (const c of await coins()) { await verify('coin ' + c, c); await sleep(600); }
 console.log('Done.');
