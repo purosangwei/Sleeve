@@ -33,7 +33,7 @@ export const PLATFORMS = {
       const r = await fetch('https://api.x.com/2/oauth2/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded',
         authorization: 'Basic ' + Buffer.from(`${s.id}:${s.secret}`).toString('base64') },
         body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: s.ret, code_verifier: s.verifier }) });
-      const t = await r.json(); if (!t.access_token) throw new Error('X refused the sign-in');
+      const t = await r.json().catch(() => ({})); if (!t.access_token) { console.error('x token', r.status, t.error, t.error_description); throw new Error('X refused the sign-in'); }
       const me = await (await fetch('https://api.x.com/2/users/me', { headers: { authorization: 'Bearer ' + t.access_token } })).json();
       return { name: me?.data?.username, uid: me?.data?.id };
     },
