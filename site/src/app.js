@@ -1286,6 +1286,7 @@ const FEEV = parseAbi([
   'function boundTo(bytes32) view returns (address)', 'function boundBatch(bytes32) view returns (uint256)', 'function batchCount() view returns (uint256)',
   'function withdraw(address to)', 'function bind(bytes32 handle, address wallet, uint256 batch, bytes32[] path)',
   'function coins(address) view returns (bool registered, uint16 creatorBps, address creator, bytes32 handle, address launcher)',
+  'function treasuryDue() view returns (uint256)', 'function treasury() view returns (address)', 'function flush()',
 ]);
 const LADV = parseAbi(['function owed(address) view returns (uint256)', 'function withdraw(address who)']);
 const LPF = parseAbi(['function coinCount() view returns (uint256)', 'function coins(uint256) view returns (address)', 'function pending(address) view returns (uint256)', 'function distribute(address)']);
@@ -1342,6 +1343,7 @@ async function drawFees(linked) {
   const waiting = await waitingFor(me).catch(() => []);
   const ladderOwed = NET.ladder ? await pub.readContract({ address: NET.ladder, abi: LADV, functionName: 'owed', args: [me] }).catch(() => 0n) : 0n;
   const waitSum = waiting.reduce((a, w) => a + w.amt, 0n);
+  const [tDue, tAddr] = await Promise.all(['treasuryDue', 'treasury'].map((f) => pub.readContract({ address: NET.fees, abi: FEEV, functionName: f }).catch(() => null)));
   const [owed, locked, registered, allBatches, on] = await Promise.all([
     pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'owedToWallet', args: [me] }),
     pub.readContract({ address: NET.registry, abi: REGV, functionName: 'isLocked', args: [me] }),
@@ -1373,6 +1375,7 @@ async function drawFees(linked) {
         : locked ? `<a class="btn sm" href="${keyLink({ act: 'fees' })}" target="_blank" rel="noopener">Withdraw with key</a>`
         : '<button type="button" class="btn sm" id="wd">Withdraw</button>')}
       ${waitSum > 0n ? pair('Fees to collect', `~${eth(waitSum, 5)} <span class="u sm">ETH</span>`, '<button type="button" class="btn sm" id="collect">Collect</button>') : ''}
+      ${tDue > 0n ? pair('Sleeve treasury', `${eth(tDue, 5)} <span class="u sm">ETH</span>`, '<button type="button" class="btn sm" id="flush">Send to treasury</button>') : ''}
       ${ladderOwed > 0n ? pair('Sell range', `${eth(ladderOwed, 5)} <span class="u sm">ETH</span>`, '<button type="button" class="btn sm" id="ladderWd">Withdraw</button>') : ''}
     </div>
     <h2 class="lbl" style="margin:56px 0 12px">Accounts</h2>
@@ -1399,6 +1402,19 @@ async function drawFees(linked) {
         .catch((x) => { st(x.message, 'bad'); $('#signIn').disabled = false; });
     };
   }
+  $('#flush')?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try {
+      st('Confirm in your wallet…');
+      const rc = await send({ address: NET.fees, abi: FEEV, functionName: 'flush' });
+      const bal = await pub.getBalance({ address: tAddr });
+      const fx = $('#fst');
+      fx.className = 'small good';
+      fx.innerHTML = `Sent ${eth(tDue, 5)} ETH to the treasury. <a href="${NET.explorer}/tx/${rc.transactionHash}" target="_blank" rel="noopener">Transaction</a> · `
+        + `<a href="${NET.explorer}/address/${tAddr}" target="_blank" rel="noopener">Treasury now holds ${eth(bal, 5)} ETH</a>`;
+      e.target.closest('.gf').previousElementSibling.querySelector('.val').innerHTML = '0 <span class="u sm">ETH</span>'; e.target.remove();
+    } catch (x) { st(errText(x), 'bad'); e.target.disabled = false; }
+  });
   $('#ladderWd')?.addEventListener('click', async (e) => {
     e.target.disabled = true;
     try { st('Confirm in your wallet…'); await send({ address: NET.ladder, abi: LADV, functionName: 'withdraw', args: [me] }); st('Sent to your wallet.', 'good'); drawFees(); }
