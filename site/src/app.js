@@ -1088,7 +1088,7 @@ async function pageCoin(addr, fresh = false) {
         const url = hit ? { x: 'https://x.com/', github: 'https://github.com/', tiktok: 'https://www.tiktok.com/@', fomo: 'https://fomo.family/' }[hit.pf] + hit.h : '';
         ico = !hit || hit.pf === 'x' ? XLOGO : `<b>${PL[hit.pf][0]}</b>`;
         who = hit ? `<a href="${url}" target="_blank" rel="noopener">${hit.pf === 'github' ? '' : '@'}${esc(hit.h)}</a>` : 'an account';
-        sub = bound !== ZERO ? `Linked to ${short(bound)}` : amt ? 'Waiting for them to claim' : 'Paid out once they sign in';
+        sub = bound !== ZERO ? `Linked to ${short(bound)}` : '';
         if (bound === ZERO || owed) cta = `<a class="fcta" href="#/fees">${bound === ZERO ? 'Claim' : 'Withdraw'}</a>`;
       } else if (creator === NET.buyback) {
         ico = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3v18M5 10l7-7 7 7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
@@ -1099,7 +1099,7 @@ async function pageCoin(addr, fresh = false) {
         const owedW = await pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'owedToWallet', args: [creator] }).catch(() => 0n);
         amt = owedW + share; sub = 'Creator wallet';
       }
-      card.innerHTML = `<span class="fico">${ico}</span><span class="fwho"><span class="flbl">Creator fees go to</span><span class="fname">${who}</span><span class="fsub">${sub}</span></span>`
+      card.innerHTML = `<span class="fico">${ico}</span><span class="fwho"><span class="flbl">Creator fees to</span><span class="fname">${who}</span>${sub ? `<span class="fsub">${sub}</span>` : ''}</span>`
         + (amt != null ? `<span class="famt"><b>${eth(amt, 4)}</b><span>ETH waiting</span></span>` : '') + cta;
       card.hidden = false;
     } catch {}

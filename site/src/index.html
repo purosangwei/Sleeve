@@ -278,6 +278,22 @@ body:has(.cp) #bg{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 6%,transp
 .fico{width:34px;height:34px;border-radius:10px}
 .famt{border-left:1px solid rgba(143,193,255,.12);padding:0 2px 0 16px}
 .fcta{margin-left:6px}
+/* coin header: calm, unframed */
+body:has(.cp) #bg{-webkit-mask-image:linear-gradient(90deg,#000 0,transparent 5%,transparent 95%,#000 100%);mask-image:linear-gradient(90deg,#000 0,transparent 5%,transparent 95%,#000 100%);opacity:.6}
+.cp .cph{align-items:flex-end;padding:48px 0 56px;gap:40px 64px}
+.cpid{gap:28px;align-items:center}
+.cp .cpid .av{width:88px;height:88px;border-radius:50%;border:0;background:none;box-shadow:0 0 0 1px rgba(255,255,255,.06),0 18px 60px -18px rgba(var(--rgb),.75)}
+.cp .cpid .av img{border-radius:50%}
+.cpt{gap:14px;align-items:baseline}
+.cpt .socials{gap:14px;margin-left:4px}
+.cp .soc{width:auto;height:auto;border:0!important;background:none!important;box-shadow:none!important;color:var(--faint);padding:0}.cp .soc:hover{color:var(--ink)}
+.cp .cpa{gap:22px;margin-top:8px}
+.cp .cpa .chip{background:none;border:0;padding:0;color:var(--faint);font-size:14px}.cp .cpa .chip:hover{box-shadow:none;color:var(--ink)}
+.cp .feecard{margin-top:26px;gap:16px;align-items:center}
+.cp .fico{width:30px;height:30px;border-radius:50%;background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.cp .fwho{gap:2px}.cp .flbl{font-size:13px;color:var(--faint)}
+.cp .famt{border-left:0;padding:0 0 0 8px;align-items:flex-start}
+.cp .fcta{padding:7px 16px;font-size:14px;margin-left:8px}
 /* type scale: smaller text sits closer to the large figures */
 .lbl{font-size:15px}.hint{font-size:14px}.small{font-size:15px}
 .lede{font-size:18px;max-width:600px}
