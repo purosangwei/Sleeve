@@ -356,6 +356,24 @@ h2.lbl{font-weight:300;font-size:16px}
 .cp .tabs button{font-size:14.5px;font-weight:400}
 .cp .lrow{font-size:14px;font-weight:400}
 #cnd .ax{font-size:11px;font-weight:400}
+/* header layout: identity on top, the creator card below it with clear air, stats on the right */
+.cp .cph{align-items:flex-start}
+.cpl{display:flex;flex-direction:column;gap:44px;min-width:0}
+/* creator card, styled like an X profile card */
+.cp .feecard{display:flex;flex-direction:column;gap:0;margin:0;padding:0;width:min(420px,100%);border-radius:18px;background:rgba(10,13,24,.72);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 24px 60px -30px rgba(0,0,0,.9);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);overflow:hidden}
+.cp .feecard[hidden]{display:none}
+.xc-top{display:flex;align-items:center;gap:14px;padding:16px 18px;color:inherit;text-decoration:none}
+a.xc-top:hover .xc-id b{text-decoration:underline;text-underline-offset:3px}
+.xc-av{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;background:#151a2a}
+.xc-id{display:flex;flex-direction:column;min-width:0;flex:1}
+.xc-id b{font:600 16px/1.3 var(--f);color:#F2F6FF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xc-id span{font:400 14px/1.3 var(--f);color:#8B98B3}
+.xc-x{color:#E7E9EA;display:flex}.xc-x svg{width:18px;height:18px}
+.xc-foot{display:flex;align-items:center;gap:14px;padding:12px 18px;border-top:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.02)}
+.xc-l{font:400 13px var(--f);color:#8395BA;flex:1}
+.xc-amt{font:400 13px var(--f);color:#8395BA}.xc-amt b{font:500 17px var(--f);color:#E8F1FF;margin-right:2px;font-variant-numeric:tabular-nums}
+.cp .xc-foot .fcta{margin:0;padding:8px 18px}
 /* upgrades log */
 .lg{margin-top:44px;max-width:720px}
 .lgrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:28px;padding:22px 0;border-top:1px solid var(--line)}

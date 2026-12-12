@@ -834,8 +834,8 @@ async function pageCoin(addr, fresh = false) {
   const seg = (id, opts, cur) => `<span class="seg" id="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join('')}</span>`;
   view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap cp">
   <header class="cph">
-    <div class="cpid">${avatar(info.symbol, info)}<div class="cpn"><div class="cpt"><h1>${esc(info.name)}</h1><span class="tick">$${esc(info.symbol.toUpperCase())}</span><span class="socials" id="socials"></span></div>
-      <div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div><div class="feecard" id="feeCard" hidden></div></div></div>
+    <div class="cpl"><div class="cpid">${avatar(info.symbol, info)}<div class="cpn"><div class="cpt"><h1>${esc(info.name)}</h1><span class="tick">$${esc(info.symbol.toUpperCase())}</span><span class="socials" id="socials"></span></div>
+      <div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div></div></div><div class="feecard" id="feeCard" hidden></div></div>
     <div class="cps" aria-live="polite">
       <div><span class="lbl">Market cap</span><b id="sMc">…</b></div>
       <div><span class="lbl">24h</span><b id="sCh">…</b></div>
@@ -1082,7 +1082,7 @@ async function pageCoin(addr, fresh = false) {
       if (!bps) { card.hidden = true; return; }
       const pend = await pub.readContract({ address: NET.launchpad, abi: LPF, functionName: 'pending', args: [coin] }).catch(() => 0n);
       const share = pend * BigInt(bps) / BigInt(100 + 30 + Number(bps));   // this coin's creator share still in the pool
-      let ico, who, sub, amt = null, cta = '';
+      let ico, who, sub, amt = null, cta = '', xh = '';
       if (handle !== Z32) {
         const m = (await info.metaP?.catch(() => null)) || info.meta || {};
         const own = /(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})/i.exec(m.twitter || '')?.[1];
@@ -1093,7 +1093,7 @@ async function pageCoin(addr, fresh = false) {
           pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'boundTo', args: [handle] }).catch(() => ZERO)]);
         amt = owed + (bound === ZERO ? share : 0n);
         const url = hit ? { x: 'https://x.com/', github: 'https://github.com/', tiktok: 'https://www.tiktok.com/@', fomo: 'https://fomo.family/' }[hit.pf] + hit.h : '';
-        ico = !hit || hit.pf === 'x' ? XLOGO : `<b>${PL[hit.pf][0]}</b>`;
+        ico = !hit || hit.pf === 'x' ? XLOGO : `<b>${PL[hit.pf][0]}</b>`; if (hit?.pf === 'x') xh = hit.h;
         who = hit ? `<a href="${url}" target="_blank" rel="noopener">${hit.pf === 'github' ? '' : '@'}${esc(hit.h)}</a>` : 'an account';
         sub = bound !== ZERO ? `Linked to ${short(bound)}` : '';
         if (bound === ZERO || owed) cta = `<a class="fcta" href="#/fees">${bound === ZERO ? 'Claim' : 'Withdraw'}</a>`;
@@ -1106,8 +1106,16 @@ async function pageCoin(addr, fresh = false) {
         const owedW = await pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'owedToWallet', args: [creator] }).catch(() => 0n);
         amt = owedW + share; sub = 'Creator wallet';
       }
-      card.innerHTML = `<span class="fico">${ico}</span><span class="fwho"><span class="flbl">Creator fees to</span><span class="fname">${who}</span>${sub ? `<span class="fsub">${sub}</span>` : ''}</span>`
-        + (amt != null ? `<span class="famt"><b>${eth(amt, 4)}</b><span>ETH waiting</span></span>` : '') + cta;
+      let head;
+      if (xh) {   // an X account: show it the way X does, picture, name, handle
+        const p = await fetch('/api/x/' + xh).then((r) => r.json()).catch(() => ({ handle: xh, avatar: '' }));
+        head = `<a class="xc-top" href="https://x.com/${esc(p.handle || xh)}" target="_blank" rel="noopener">
+          <img class="xc-av" src="${esc(p.avatar || '')}" alt="" onerror="this.style.visibility='hidden'">
+          <span class="xc-id"><b>${esc(p.name || '@' + (p.handle || xh))}</b><span>@${esc(p.handle || xh)}${p.followers ? ` · ${big(p.followers)} followers` : ''}</span></span>
+          <span class="xc-x">${XLOGO}</span></a>`;
+      } else head = `<span class="xc-top"><span class="fico">${ico}</span><span class="xc-id"><b>${who}</b><span>${sub}</span></span></span>`;
+      card.innerHTML = head + `<span class="xc-foot"><span class="xc-l">Creator fees${xh && sub ? ` · ${sub}` : ''}</span>`
+        + (amt != null ? `<span class="xc-amt"><b>${eth(amt, 4)}</b> ETH waiting</span>` : '<span></span>') + cta + `</span>`;
       card.hidden = false;
     } catch {}
   }

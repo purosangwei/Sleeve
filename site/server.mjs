@@ -92,11 +92,28 @@ async function handlePin(req, res) {
   } catch (e) { send(502, { error: e.message }); }
 }
 
+// X profile for the creator-fee card: name and picture. fxtwitter when it knows the account, else the picture alone.
+const xprof = new Map();
+async function xProfile(req, res, h) {
+  const out = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' }); res.end(JSON.stringify(body)); };
+  const hit = xprof.get(h);
+  if (hit && Date.now() - hit.t < 6 * 3600e3) return out(200, hit.v);
+  let v = { handle: h, name: null, avatar: `https://unavatar.io/x/${h}`, followers: null };
+  try {
+    const r = await fetch(`https://api.fxtwitter.com/${h}`, { signal: AbortSignal.timeout(6000), headers: { 'user-agent': 'sleeve' } });
+    const u = (await r.json())?.user;
+    if (u?.screen_name) v = { handle: u.screen_name, name: String(u.name || '').slice(0, 60), avatar: String(u.avatar_url || v.avatar).replace('_normal.', '_200x200.'), followers: Number(u.followers) || null };
+  } catch {}
+  xprof.set(h, { t: Date.now(), v }); if (xprof.size > 2000) xprof.clear();
+  out(200, v);
+}
+
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'POST' && url.pathname === '/api/pin') return void handlePin(req, res);
   if (req.method === 'GET' && url.pathname === '/api/coins') return void coinsRoute(req, res);
   { const m = req.method === 'GET' && url.pathname.match(/^\/api\/coin\/(0x[0-9a-fA-F]{40})$/); if (m) return void coinRoute(req, res, m[1]); }
+  { const m = req.method === 'GET' && url.pathname.match(/^\/api\/x\/([A-Za-z0-9_]{1,15})$/); if (m) return void xProfile(req, res, m[1].toLowerCase()); }
   if (url.pathname.startsWith('/auth/') || url.pathname.startsWith('/api/attest/')) { if (attestRoutes(req, res, url)) return; }
   const m = /^\/ipfs\/([A-Za-z0-9]+)$/.exec(url.pathname);
   if (req.method === 'GET' && m && CID.test(m[1])) {
