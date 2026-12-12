@@ -1111,7 +1111,7 @@ async function pageCoin(addr, fresh = false) {
         const p = await fetch('/api/x/' + xh).then((r) => r.json()).catch(() => ({ handle: xh, avatar: '' }));
         head = `<a class="xc-top" href="https://x.com/${esc(p.handle || xh)}" target="_blank" rel="noopener">
           <span class="xc-av"><i>${esc((p.name || p.handle || xh)[0].toUpperCase())}</i><img src="/api/x/${esc(xh)}/pic" alt="" onerror="this.remove()"></span>
-          <span class="xc-id"><b>${esc(p.name || '@' + (p.handle || xh))}</b><span>${p.name ? '@' + esc(p.handle || xh) : 'On X'}${p.followers ? ` · ${big(p.followers)} followers` : ''}</span></span>
+          <span class="xc-id"><b>${esc(p.name || p.handle || xh)}</b><span>@${esc(p.handle || xh)}</span>${p.followers ? `<span class="xc-f"><b>${big(p.followers)}</b> Followers</span>` : ''}</span>
           <span class="xc-x">${XLOGO}</span></a>`;
       } else head = `<span class="xc-top"><span class="fico">${ico}</span><span class="xc-id"><b>${who}</b><span>${sub}</span></span></span>`;
       card.innerHTML = head + `<span class="xc-foot"><span class="xc-l">Creator fees${xh && sub ? ` · ${sub}` : ''}</span>`
