@@ -835,7 +835,7 @@ async function pageCoin(addr, fresh = false) {
   view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap cp">
   <header class="cph">
     <div class="cpl"><div class="cpid">${avatar(info.symbol, info)}<div class="cpn"><div class="cpt"><h1>${esc(info.name)}</h1><span class="socials" id="socials"></span></div>
-      <div class="cpa"><span class="tick cptk"><i>$</i>${esc(info.symbol.toUpperCase())}</span><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div></div></div><div class="feecard" id="feeCard" hidden></div></div>
+      <span class="tick cptk"><i>$</i>${esc(info.symbol.toUpperCase())}</span><div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div></div></div><div class="feecard" id="feeCard" hidden></div></div>
     <div class="cps" aria-live="polite">
       <div><span class="lbl">Market cap</span><b id="sMc">…</b></div>
       <div><span class="lbl">24h</span><b id="sCh">…</b></div>
@@ -848,7 +848,7 @@ async function pageCoin(addr, fresh = false) {
     <div class="cpl">
       <div class="chcard">
         <div class="chbar">${seg('cKind', [['mc', 'Market cap'], ['price', 'Price']], coinUi.kind)}${seg('cUnit', [['usd', 'USD'], ['eth', 'ETH']], coinUi.unit)}
-          <span class="sp"></span>${seg('cTf', [[60, '1m'], [300, '5m'], [900, '15m'], [3600, '1h'], [14400, '4h']], coinUi.tf)}${NET.test ? '' : seg('cSrc', [['own', 'Sleeve'], ['dex', 'DexScreener']], coinUi.src)}</div>
+          <span class="sp"></span>${seg('cTf', [[60, '1m'], [300, '5m'], [900, '15m'], [3600, '1h'], [14400, '4h']], coinUi.tf)}${NET.test ? '' : seg('cSrc', [['own', 'Sleeve'], ['dex', '<img class="srcl" src="https://www.google.com/s2/favicons?domain=dexscreener.com&sz=64" alt="DexScreener" title="DexScreener">'], ['gmgn', '<img class="srcl" src="https://www.google.com/s2/favicons?domain=gmgn.ai&sz=64" alt="GMGN" title="GMGN">']], coinUi.src)}</div>
         <div class="chbody" id="chbody"><svg id="cnd" viewBox="0 0 800 340" preserveAspectRatio="none" aria-label="Chart"></svg><div class="chtip" id="chtip" hidden></div><p class="dim small chn" id="chnote">Loading trades…</p></div>
       </div>
       <div class="tabs" role="tablist" id="ctabs">
@@ -886,13 +886,15 @@ async function pageCoin(addr, fresh = false) {
   segPick('#cTf', (v) => { coinUi.tf = +v; redraw(); });
   segPick('#cSrc', (v) => { coinUi.src = v; showSrc(); });
   function showSrc() {
-    const dex = coinUi.src === 'dex', body = $('#chbody');
+    const dex = coinUi.src !== 'own', body = $('#chbody');
     $$('#cKind,#cUnit,#cTf').forEach((x) => (x.style.visibility = dex ? 'hidden' : ''));
     body.querySelector('iframe')?.remove(); $('#cnd').style.display = dex ? 'none' : '';
-    if (dex) body.insertAdjacentHTML('afterbegin', `<iframe class="chart" title="DexScreener chart" src="https://dexscreener.com/ethereum/${coin}?embed=1&theme=dark&info=0&trades=0"></iframe>`);
+    if (dex) body.insertAdjacentHTML('afterbegin', coinUi.src === 'gmgn'
+      ? `<iframe class="chart" title="GMGN chart" src="https://www.gmgn.cc/kline/eth/${coin}?theme=dark"></iframe>`
+      : `<iframe class="chart" title="DexScreener chart" src="https://dexscreener.com/ethereum/${coin}?embed=1&theme=dark&info=0&trades=0"></iframe>`);
     else redraw();
   }
-  if (coinUi.src === 'dex' && !NET.test) showSrc();
+  if (coinUi.src !== 'own' && !NET.test) showSrc();
   // tabs
   const setTab = (v) => { coinUi.tab = v; $$('#ctabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.v === v))); drawTab(); };
   $('#ctabs').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setTab(b.dataset.v); });
