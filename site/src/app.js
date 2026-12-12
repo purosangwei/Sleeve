@@ -1281,6 +1281,8 @@ function drawCandles(info, trades) {
 }
 
 // ---------- fees: what a wallet and its linked accounts are owed ----------
+// wallets that see the treasury row on the Fees page (anyone can call flush onchain; it only ever pays the treasury)
+const TEAM = ['0x1cf4Af2510e3998935EE7Fe476554EeEF560C675', '0x88c6839cdBdDBDE06a71a3f1Be2C60dDC9E6CFE6'];
 const FEEV = parseAbi([
   'function owedToWallet(address) view returns (uint256)', 'function owedToHandle(bytes32) view returns (uint256)',
   'function boundTo(bytes32) view returns (address)', 'function boundBatch(bytes32) view returns (uint256)', 'function batchCount() view returns (uint256)',
@@ -1375,7 +1377,7 @@ async function drawFees(linked) {
         : locked ? `<a class="btn sm" href="${keyLink({ act: 'fees' })}" target="_blank" rel="noopener">Withdraw with key</a>`
         : '<button type="button" class="btn sm" id="wd">Withdraw</button>')}
       ${waitSum > 0n ? pair('Fees to collect', `~${eth(waitSum, 5)} <span class="u sm">ETH</span>`, '<button type="button" class="btn sm" id="collect">Collect</button>') : ''}
-      ${tDue > 0n ? pair('Sleeve treasury', `${eth(tDue, 5)} <span class="u sm">ETH</span>`, '<button type="button" class="btn sm" id="flush">Send to treasury</button>') : ''}
+      ${tDue > 0n && TEAM.includes(me) ? pair('Sleeve treasury', `${eth(tDue, 5)} <span class="u sm">ETH</span>`, '<button type="button" class="btn sm" id="flush">Send to treasury</button>') : ''}
       ${ladderOwed > 0n ? pair('Sell range', `${eth(ladderOwed, 5)} <span class="u sm">ETH</span>`, '<button type="button" class="btn sm" id="ladderWd">Withdraw</button>') : ''}
     </div>
     <h2 class="lbl" style="margin:56px 0 12px">Accounts</h2>
