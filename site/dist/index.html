@@ -286,6 +286,17 @@ body:has(.cp) #bg{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 6%,transp
 .cps b.good,.cps b.bad{text-shadow:none}
 .lbl,.flbl,.tdl dt,.cps .lbl{color:#8FA3C8}
 .tick,.cpt .tick{color:#9FB8FF}
+/* stats: market cap leads, the rest as a small ledger with its own colour per figure */
+.cp .cps{display:grid;grid-template-columns:auto auto;column-gap:28px;row-gap:0;align-items:end;min-width:300px}
+.cp .cps>div{padding:0;border:0;gap:2px}
+.cp .cps>div:nth-child(1) b{font-size:clamp(40px,3.6vw,52px);font-weight:200;line-height:1;letter-spacing:-.02em}
+.cp .cps>div:nth-child(2){align-items:flex-end;padding-bottom:6px}.cp .cps>div:nth-child(2) b{font-size:20px;font-weight:300}
+.cp .cps>div:nth-child(n+3){grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:baseline;border-top:1px solid rgba(143,193,255,.08);padding:9px 0 0;margin-top:9px}
+.cp .cps>div:nth-child(3){margin-top:20px}
+.cp .cps>div:nth-child(n+3) b{font-size:18px;font-weight:300;-webkit-text-fill-color:currentColor;background:none}
+.cp .cps>div:nth-child(3) b{color:#7FD8FF}
+.cp .cps>div:nth-child(4) b{color:#C7B6FF}
+.cp .cps>div:nth-child(5) b{color:#FFD3A1}
 /* coin header: calm, unframed */
 body:has(.cp) #bg{-webkit-mask-image:linear-gradient(90deg,#000 0,transparent 5%,transparent 95%,#000 100%);mask-image:linear-gradient(90deg,#000 0,transparent 5%,transparent 95%,#000 100%);opacity:.6}
 .cp .cph{align-items:flex-end;padding:48px 0 56px;gap:40px 64px}
