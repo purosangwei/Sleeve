@@ -871,7 +871,7 @@ async function pageCoin(addr, fresh = false) {
       <div class="cinfo">
         <p class="about" id="about"></p>
         <div class="charts">${ext}</div>
-        <dl class="tdl"><div><dt>Fees waiting</dt><dd><span id="cPend">–</span> <button type="button" class="lnk" id="cCol" hidden>Collect</button></dd></div><div><dt>You hold</dt><dd id="cBal">–</dd></div><div><dt>Contract</dt><dd><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">${short(coin)}</a></dd></div></dl>
+        <dl class="tdl"><div hidden><dt>Uncollected fees</dt><dd><span id="cPend">–</span> <button type="button" class="lnk" id="cCol" hidden>Collect</button></dd></div><div><dt>You hold</dt><dd id="cBal">–</dd></div><div><dt>Contract</dt><dd><a href="${NET.explorer}/token/${coin}" target="_blank" rel="noopener">${short(coin)}</a></dd></div></dl>
         <div class="bb" id="bb" hidden><span class="lbl">Holder buyback</span><span id="bbv"></span><button type="button" class="lnk" id="bbGo" hidden>Burn now</button></div>
       </div>
     </aside>
@@ -992,7 +992,14 @@ async function pageCoin(addr, fresh = false) {
     }
     try { // fees this coin has earned but nobody has passed on yet; anyone can collect them
       const pend = await pub.readContract({ address: NET.launchpad, abi: LPF, functionName: 'pending', args: [coin] });
-      if ($('#cPend')) { $('#cPend').textContent = eth(pend, 4) + ' ETH'; $('#cCol').hidden = pend < 1000000000000000n; }
+      // only people the fees go to (and the Sleeve team) see the uncollected amount and can push it out
+      const mine = me && (TEAM.includes(me) || await (async () => {
+        const [, , cr, hd, ln] = await pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'coins', args: [coin] });
+        if (getAddress(cr) === me || getAddress(ln) === me) return true;
+        return hd !== Z32 && getAddress(await pub.readContract({ address: NET.fees, abi: FEEV, functionName: 'boundTo', args: [hd] })) === me;
+      })().catch(() => false));
+      const row = $('#cPend')?.closest('div'); if (row) row.hidden = !mine;
+      if (mine && $('#cPend')) { $('#cPend').textContent = eth(pend, 4) + ' ETH'; $('#cCol').hidden = pend < 1000000000000000n; }
     } catch {}
     if (NET.buyback && $('#bb')) try {
       const [pot, burned, last] = await Promise.all(['pot', 'burned', 'lastBurn'].map((f) => pub.readContract({ address: NET.buyback, abi: BB, functionName: f, args: [coin] })));
