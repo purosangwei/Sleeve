@@ -98,14 +98,32 @@ async function xProfile(req, res, h) {
   const out = (code, body) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' }); res.end(JSON.stringify(body)); };
   const hit = xprof.get(h);
   if (hit && Date.now() - hit.t < 6 * 3600e3) return out(200, hit.v);
-  let v = { handle: h, name: null, avatar: `https://unavatar.io/x/${h}`, followers: null };
+  let v = { handle: h, name: null, avatar: `https://unavatar.io/x/${h}`, followers: null, pic: `/api/x/${h}/pic` };
   try {
     const r = await fetch(`https://api.fxtwitter.com/${h}`, { signal: AbortSignal.timeout(6000), headers: { 'user-agent': 'sleeve' } });
     const u = (await r.json())?.user;
-    if (u?.screen_name) v = { handle: u.screen_name, name: String(u.name || '').slice(0, 60), avatar: String(u.avatar_url || v.avatar).replace('_normal.', '_200x200.'), followers: Number(u.followers) || null };
+    if (u?.screen_name) v = { handle: u.screen_name, name: String(u.name || '').slice(0, 60), avatar: String(u.avatar_url || v.avatar).replace('_normal.', '_200x200.'), followers: Number(u.followers) || null, pic: `/api/x/${h}/pic` };
   } catch {}
   xprof.set(h, { t: Date.now(), v }); if (xprof.size > 2000) xprof.clear();
   out(200, v);
+}
+
+const xpics = new Map();
+async function xPic(req, res, h) {
+  let hit = xpics.get(h);
+  if (!hit || Date.now() - hit.t > 12 * 3600e3) {
+    hit = { t: Date.now(), type: null, buf: null };
+    try {
+      const prof = xprof.get(h)?.v;
+      const src = prof?.avatar && !prof.avatar.includes('unavatar') ? prof.avatar : `https://unavatar.io/x/${h}?fallback=false`;
+      const r = await fetch(src, { signal: AbortSignal.timeout(8000), headers: { 'user-agent': 'Mozilla/5.0 sleeve' } });
+      const type = r.headers.get('content-type') || '';
+      if (r.ok && type.startsWith('image/')) { hit.type = type; hit.buf = Buffer.from(await r.arrayBuffer()); }
+    } catch {}
+    xpics.set(h, hit); if (xpics.size > 500) xpics.clear();
+  }
+  if (!hit.buf) { res.writeHead(404, { 'cache-control': 'public, max-age=600' }); return void res.end(); }
+  res.writeHead(200, { 'content-type': hit.type, 'cache-control': 'public, max-age=43200' }); res.end(hit.buf);
 }
 
 http.createServer((req, res) => {
@@ -114,6 +132,7 @@ http.createServer((req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/coins') return void coinsRoute(req, res);
   { const m = req.method === 'GET' && url.pathname.match(/^\/api\/coin\/(0x[0-9a-fA-F]{40})$/); if (m) return void coinRoute(req, res, m[1]); }
   { const m = req.method === 'GET' && url.pathname.match(/^\/api\/x\/([A-Za-z0-9_]{1,15})$/); if (m) return void xProfile(req, res, m[1].toLowerCase()); }
+  { const m = req.method === 'GET' && url.pathname.match(/^\/api\/x\/([A-Za-z0-9_]{1,15})\/pic$/); if (m) return void xPic(req, res, m[1].toLowerCase()); }
   if (url.pathname.startsWith('/auth/') || url.pathname.startsWith('/api/attest/')) { if (attestRoutes(req, res, url)) return; }
   const m = /^\/ipfs\/([A-Za-z0-9]+)$/.exec(url.pathname);
   if (req.method === 'GET' && m && CID.test(m[1])) {

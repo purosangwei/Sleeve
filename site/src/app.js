@@ -1110,7 +1110,7 @@ async function pageCoin(addr, fresh = false) {
       if (xh) {   // an X account: show it the way X does, picture, name, handle
         const p = await fetch('/api/x/' + xh).then((r) => r.json()).catch(() => ({ handle: xh, avatar: '' }));
         head = `<a class="xc-top" href="https://x.com/${esc(p.handle || xh)}" target="_blank" rel="noopener">
-          <img class="xc-av" src="${esc(p.avatar || '')}" alt="" onerror="this.style.visibility='hidden'">
+          <span class="xc-av"><i>${esc((p.name || p.handle || xh)[0].toUpperCase())}</i><img src="/api/x/${esc(xh)}/pic" alt="" onerror="this.remove()"></span>
           <span class="xc-id"><b>${esc(p.name || '@' + (p.handle || xh))}</b><span>${p.name ? '@' + esc(p.handle || xh) : 'On X'}${p.followers ? ` · ${big(p.followers)} followers` : ''}</span></span>
           <span class="xc-x">${XLOGO}</span></a>`;
       } else head = `<span class="xc-top"><span class="fico">${ico}</span><span class="xc-id"><b>${who}</b><span>${sub}</span></span></span>`;
