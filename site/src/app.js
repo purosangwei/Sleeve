@@ -1,6 +1,7 @@
 import { createPublicClient, createWalletClient, custom, http, fallback, parseAbi, parseEther, formatEther, formatUnits,
   encodeAbiParameters, keccak256, concat, toHex, decodeEventLog, maxUint160, isAddress, getAddress } from 'viem';
 import { NETS, PERMIT2, START_TICKS, GATEWAY } from './config.js';
+import { createChart, CandlestickSeries, HistogramSeries, CrosshairMode } from 'lightweight-charts';
 
 // ---------- network ----------
 const want = new URLSearchParams(location.search).get('net');
@@ -848,8 +849,8 @@ async function pageCoin(addr, fresh = false) {
     <div class="cpl">
       <div class="chcard">
         <div class="chbar">${seg('cKind', [['mc', 'Market cap'], ['price', 'Price']], coinUi.kind)}${seg('cUnit', [['usd', 'USD'], ['eth', 'ETH']], coinUi.unit)}
-          <span class="sp"></span>${seg('cTf', [[60, '1m'], [300, '5m'], [900, '15m'], [3600, '1h'], [14400, '4h']], coinUi.tf)}${NET.test ? '' : seg('cSrc', [['own', 'Sleeve'], ['dex', `<img class="srcl" src="${LOGO_DEX}" alt="DexScreener" title="DexScreener">`]], coinUi.src) + `<a class="srcx" href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener" title="Open on GMGN"><img class="srcl" src="${LOGO_GMGN}" alt="GMGN"></a>`}</div>
-        <div class="chbody" id="chbody"><svg id="cnd" viewBox="0 0 800 340" preserveAspectRatio="none" aria-label="Chart"></svg><div class="chtip" id="chtip" hidden></div><p class="dim small chn" id="chnote">Loading trades…</p></div>
+          <span class="sp"></span>${seg('cTf', [[1, '1s'], [60, '1m'], [300, '5m'], [900, '15m'], [3600, '1h'], [14400, '4h'], [86400, 'D']], coinUi.tf)}${NET.test ? '' : seg('cSrc', [['own', 'Sleeve'], ['dex', `<img class="srcl" src="${LOGO_DEX}" alt="DexScreener" title="DexScreener">`]], coinUi.src) + `<a class="srcx" href="https://gmgn.ai/eth/token/${coin}" target="_blank" rel="noopener" title="Open on GMGN"><img class="srcl" src="${LOGO_GMGN}" alt="GMGN"></a>`}</div>
+        <div class="chbody" id="chbody"><div id="lwc" class="lwc" aria-label="Chart"></div><div class="chtip" id="chtip"></div><p class="dim small chn" id="chnote">Loading trades…</p></div>
       </div>
       <div class="tabs" role="tablist" id="ctabs">
         <button type="button" role="tab" data-v="trades">Trades</button><button type="button" role="tab" data-v="holders">Holders <i id="hN"></i></button>
@@ -888,7 +889,7 @@ async function pageCoin(addr, fresh = false) {
   function showSrc() {
     const dex = coinUi.src !== 'own', body = $('#chbody');
     $$('#cKind,#cUnit,#cTf').forEach((x) => (x.style.visibility = dex ? 'hidden' : ''));
-    body.querySelector('iframe')?.remove(); $('#cnd').style.display = dex ? 'none' : '';
+    body.querySelector('iframe')?.remove(); $('#lwc').style.display = dex ? 'none' : ''; $('#chtip').style.display = dex ? 'none' : '';
     if (dex) body.insertAdjacentHTML('afterbegin', coinUi.src === 'gmgn'
       ? '' : `<iframe class="chart" title="DexScreener chart" src="https://dexscreener.com/ethereum/${coin}?embed=1&theme=dark&info=0&trades=0"></iframe>`);
     else redraw();
@@ -922,10 +923,19 @@ async function pageCoin(addr, fresh = false) {
     }
     let list = trades.slice().reverse();
     if (coinUi.tab === 'mine') { if (!me) { v.innerHTML = '<p class="dim small pad"><button type="button" class="lnk" id="tcon">Connect</button> to see your trades.</p>'; $('#tcon').onclick = () => connect().then(drawTab).catch((e) => alertNote(errText(e))); return; } list = list.filter((t) => t.who === me); }
-    list = list.slice(0, 60);
-    v.innerHTML = list.length ? `<div class="lrow ltr lh"><span>Type</span><span>ETH</span><span>${esc(info.symbol.toUpperCase())}</span><span>Market cap</span><span class="hide-s">Wallet</span><span>Age</span></div>` + list.map((t) =>
-      `<a class="lrow ltr" href="${NET.explorer}/tx/${t.tx}" target="_blank" rel="noopener"><span class="${t.buy ? 'good' : 'bad'}">${t.buy ? 'Buy' : 'Sell'}</span><span>${eth(t.eth, 4)}</span><span>${big(coinsOf(t.coins))}</span><span>${mcap(t.mc)}</span>
-       <span class="hide-s dim2">${t.who ? short(t.who) : '…'}</span><span class="dim2">${ago(now - t.ts)}</span></a>`).join('') : `<p class="dim small pad">${!loaded ? 'Loading trades…' : coinUi.tab === 'mine' ? 'No trades from this wallet yet.' : 'No trades yet.'}</p>`;
+    list = list.slice(0, 80);
+    const usdOf = (t) => Number(formatEther(t.eth)) * ethUsd, maxU = Math.max(...list.map(usdOf), 1);
+    const when = (ts) => new Date(ts * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const arrow = (b) => `<i class="tx-ic ${b ? 'up' : 'dn'}"><svg viewBox="0 0 16 16" width="12" height="12"><path d="${b ? 'M8 13V3M3.5 7.5 8 3l4.5 4.5' : 'M8 3v10M3.5 8.5 8 13l4.5-4.5'}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></i>`;
+    const ext = '<svg viewBox="0 0 16 16" width="14" height="14"><path d="M9 3h4v4M13 3 7 9M11 9.5V13H3V5h3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    v.innerHTML = list.length ? `<div class="trw th"><span>Date</span><span>Type</span><span>USD</span><span>${esc(info.symbol.toUpperCase())}</span><span>ETH</span><span>Price</span><span>Trader</span><span></span></div>` + list.map((t) => {
+      const u = usdOf(t), px = u / Number(formatEther(t.coins)), k = t.buy ? 'b' : 's';
+      return `<div class="trw ${k}"><span class="tdt">${when(t.ts)}</span><span class="tty">${arrow(t.buy)}${t.buy ? 'Buy' : 'Sell'}</span>
+        <span class="tus"><i class="tbar" style="width:${Math.max(2, u / maxU * 100).toFixed(1)}%"></i><em>${ethUsd ? u.toLocaleString('en-GB', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) : '–'}</em></span>
+        <span>${big(coinsOf(t.coins))}</span><span>${Number(formatEther(t.eth)).toFixed(4)}</span><span>${ethUsd ? '$' + tinyNum(px) : '–'}</span>
+        <span class="ttr">${t.who ? `<a href="${NET.explorer}/address/${t.who}" target="_blank" rel="noopener">${t.who.slice(2, 8)}</a>${me && t.who === me ? ' <i class="tag you">You</i>' : ''}` : '…'}</span>
+        <a class="txl" href="${NET.explorer}/tx/${t.tx}" target="_blank" rel="noopener" title="View transaction">${ext}</a></div>`;
+    }).join('') : `<p class="dim small pad">${!loaded ? 'Loading trades…' : coinUi.tab === 'mine' ? 'No trades from this wallet yet.' : 'No trades yet.'}</p>`;
   }
   setTab(coinUi.tab === 'holders' || coinUi.tab === 'top' || coinUi.tab === 'mine' ? coinUi.tab : 'trades');
   // copy + metadata
@@ -1248,52 +1258,75 @@ async function holdersOf(info, fromBlock) {
   }
   return [...st.bal].filter(([a, b]) => b > 0n && a !== ZERO).sort((a, b) => (b[1] > a[1] ? 1 : -1));
 }
-// Candles from the pool's own trades: each bucket opens where the last one closed.
+// Candles from the pool's own trades (each bucket opens where the last one closed), drawn with TradingView's
+// open-source Lightweight Charts: crosshair, zoom and pan, volume, and an OHLC legend like DexScreener's.
+let LW = null;
+const TFL = { 1: '1s', 60: '1m', 300: '5m', 900: '15m', 3600: '1h', 14400: '4h', 86400: 'D' };
+function chartFmt(usd) {
+  return (v) => {
+    const p = usd ? '$' : '', sfx = usd ? '' : ' Ξ', a = Math.abs(v);
+    if (coinUi.kind === 'price') return a && a < 0.001 ? p + tinyNum(a) + sfx : p + a.toPrecision(4) + sfx;
+    return p + (a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(2) + 'K' : a.toFixed(usd ? 2 : 4)) + sfx;
+  };
+}
+// 0.00006279 -> 0.0₄6279 (subscript = zeros after the point), as DexScreener writes tiny prices
+function tinyNum(v) {
+  const e = Math.floor(Math.log10(v)), z = -e - 1;
+  return z < 3 ? v.toPrecision(4) : `0.0${String(z).split('').map((d) => '₀₁₂₃₄₅₆₇₈₉'[d]).join('')}${Math.round(v / 10 ** (e - 3))}`;
+}
 function drawCandles(info, trades) {
-  const svg = $('#cnd'); if (!svg || svg.style.display === 'none') return;
+  const el = $('#lwc'); if (!el || el.style.display === 'none') return;
   const note = $('#chnote');
-  if (!trades.length) { svg.innerHTML = ''; note.textContent = 'No trades yet'; return; }
+  if (!trades.length) { note.textContent = 'No trades yet'; return; }
   note.textContent = '';
+  if (!LW || LW.el !== el) {
+    try { LW?.chart.remove(); } catch {}
+    const chart = createChart(el, {
+      autoSize: true,
+      layout: { background: { type: 'solid', color: 'transparent' }, textColor: '#7F90B0', fontFamily: 'Oxanium, system-ui, sans-serif', fontSize: 11, attributionLogo: false },
+      grid: { vertLines: { color: 'rgba(143,193,255,0.035)' }, horzLines: { color: 'rgba(143,193,255,0.05)' } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.14, bottom: 0.24 } },
+      timeScale: { borderVisible: false, timeVisible: true, rightOffset: 6, barSpacing: 9, minBarSpacing: 2, maxBarSpacing: 22 },
+      crosshair: { mode: CrosshairMode.Normal,
+        vertLine: { color: 'rgba(207,230,255,0.3)', style: 3, labelBackgroundColor: '#1C2747' },
+        horzLine: { color: 'rgba(207,230,255,0.3)', style: 3, labelBackgroundColor: '#1C2747' } },
+      localization: { timeFormatter: (t) => new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...(coinUi.tf < 60 ? { second: '2-digit' } : {}) }) },
+    });
+    const candles = chart.addSeries(CandlestickSeries, { upColor: '#2EBD85', downColor: '#F6465D', borderVisible: false, wickUpColor: '#2EBD85', wickDownColor: '#F6465D', priceLineStyle: 2 });
+    const vol = chart.addSeries(HistogramSeries, { priceScaleId: 'vol', priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false });
+    chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+    LW = { chart, candles, vol, el, key: '', sym: info.symbol.toUpperCase() };
+    chart.subscribeCrosshairMove((p) => chartLegend(p?.time));
+  }
   const usd = coinUi.unit === 'usd' && ethUsd, sup = Number(formatEther(info.supply));
   const val = (mc) => { let v = Number(formatEther(mc)); if (coinUi.kind === 'price') v /= sup; return usd ? v * ethUsd : v; };
   const tf = coinUi.tf, B = [];
   let prev = val(trades[0].mc);
   for (const t of trades) {
-    const k = Math.floor(t.ts / tf) * tf, v = val(t.mc);
+    if (!t.ts) continue;
+    const k = Math.floor(t.ts / tf) * tf, v = val(t.mc), e = Number(formatEther(t.eth)) * (usd ? ethUsd : 1);
     let c = B[B.length - 1];
-    if (!c || c.t !== k) { c = { t: k, o: prev, h: Math.max(prev, v), l: Math.min(prev, v), c: v, vol: 0 }; B.push(c); }
-    c.h = Math.max(c.h, v); c.l = Math.min(c.l, v); c.c = v; c.vol += Number(formatEther(t.eth)); prev = v;
+    if (!c || c.t !== k) { c = { t: k, o: prev, h: Math.max(prev, v), l: Math.min(prev, v), c: v, vol: 0, buys: 0, sells: 0 }; B.push(c); }
+    c.h = Math.max(c.h, v); c.l = Math.min(c.l, v); c.c = v; c.vol += e; t.buy ? c.buys++ : c.sells++; prev = v;
   }
-  // fill quiet gaps with flat candles so time reads evenly, then keep the last 90
-  const F = []; for (const c of B) { const p = F[F.length - 1]; if (p) for (let t = p.t + tf; t < c.t && F.length < 5000; t += tf) F.push({ t, o: p.c, h: p.c, l: p.c, c: p.c, vol: 0, flat: 1 }); F.push(c); }
-  const C = F.slice(-90), W = 800, H = 340, R = 74, T = 14, Bm = 44, VH = 36;
-  let lo = Math.min(...C.map((c) => c.l)), hi = Math.max(...C.map((c) => c.h)); const pad = (hi - lo) * 0.08 || hi * 0.05 || 1; lo -= pad; hi += pad;
-  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - Bm - VH);
-  const n = C.length, step = (W - R - 8) / Math.max(n, 30), bw = Math.max(2, Math.min(14, step * 0.66)), x = (i) => 8 + step * (i + 0.5) + (Math.max(n, 30) - n) * step;
-  const maxV = Math.max(...C.map((c) => c.vol)) || 1;
-  const fmt = (v) => { const p = usd ? '$' : ''; const s = usd ? '' : ' Ξ';
-    if (coinUi.kind === 'price') return p + (v < 0.0001 ? v.toExponential(2) : v.toPrecision(3)) + s;
-    return p + (v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : v.toFixed(usd ? 0 : 2)) + s; };
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((g) => lo + (hi - lo) * g);
-  const grid = ticks.map((v) => `<line x1="0" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="gl"/><text x="${W - R + 8}" y="${y(v) + 4}" class="ax">${fmt(v)}</text>`).join('');
-  const lab = (t) => { const d = new Date(t * 1000); return tf >= 14400 ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + d.getHours() + 'h' : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); };
-  const every = Math.max(1, Math.ceil(n / 6)), xl = C.map((c, i) => (i % every ? '' : `<text x="${x(i)}" y="${H - 8}" class="ax" text-anchor="middle">${lab(c.t)}</text>`)).join('');
-  const bars = C.map((c, i) => { const up = c.c >= c.o, cls = c.flat ? 'cf' : up ? 'cu' : 'cd';
-    const top = y(Math.max(c.o, c.c)), h = Math.max(1.2, Math.abs(y(c.o) - y(c.c)));
-    const vh = c.vol / maxV * VH;
-    return `<g class="${cls}" data-i="${i}"><line x1="${x(i)}" x2="${x(i)}" y1="${y(c.h)}" y2="${y(c.l)}"/><rect x="${x(i) - bw / 2}" y="${top}" width="${bw}" height="${h}" rx="1"/>${vh ? `<rect class="vb" x="${x(i) - bw / 2}" y="${H - Bm - vh + 18}" width="${bw}" height="${vh}"/>` : ''}</g>`; }).join('');
-  const last = C[n - 1], ly = y(last.c);
-  svg.innerHTML = `${grid}${xl}${bars}<line x1="0" x2="${W - R}" y1="${ly}" y2="${ly}" class="lastl"/><rect x="${W - R + 2}" y="${ly - 10}" width="${R - 4}" height="20" rx="4" class="lastb"/><text x="${W - R + 8}" y="${ly + 4}" class="lastt">${fmt(last.c)}</text>
-    <line id="cx" class="cx" y1="${T}" y2="${H - Bm}" x1="-10" x2="-10"/>`;
-  const tip = $('#chtip');
-  svg.onmousemove = (e) => {
-    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * W;
-    const i = Math.round((px - 8 - (Math.max(n, 30) - n) * step) / step - 0.5); const c = C[i];
-    if (!c) { tip.hidden = true; return; }
-    $('#cx').setAttribute('x1', x(i)); $('#cx').setAttribute('x2', x(i));
-    tip.hidden = false; tip.innerHTML = `<span>${lab(c.t)}</span> O <b>${fmt(c.o)}</b> H <b>${fmt(c.h)}</b> L <b>${fmt(c.l)}</b> C <b class="${c.c >= c.o ? 'good' : 'bad'}">${fmt(c.c)}</b> Vol <b>${c.vol.toFixed(3)} Ξ</b>`;
-  };
-  svg.onmouseleave = () => { tip.hidden = true; $('#cx')?.setAttribute('x1', -10); $('#cx')?.setAttribute('x2', -10); };
+  const fmt = chartFmt(usd);
+  LW.fmt = fmt; LW.B = B; LW.usd = usd;
+  LW.candles.applyOptions({ priceFormat: { type: 'custom', formatter: fmt, minMove: 1e-12 } });
+  LW.chart.applyOptions({ timeScale: { secondsVisible: tf < 60 } });
+  LW.candles.setData(B.map((c) => ({ time: c.t, open: c.o, high: c.h, low: c.l, close: c.c })));
+  LW.vol.setData(B.map((c) => ({ time: c.t, value: c.vol, color: c.c >= c.o ? 'rgba(46,189,133,0.42)' : 'rgba(246,70,93,0.42)' })));
+  const key = tf + coinUi.kind + coinUi.unit;
+  if (LW.key !== key) { LW.key = key; const n = B.length; n > 140 ? LW.chart.timeScale().setVisibleLogicalRange({ from: n - 140, to: n + 6 }) : LW.chart.timeScale().fitContent(); }
+  chartLegend();
+}
+function chartLegend(time) {
+  const tip = $('#chtip'); if (!tip || !LW?.B?.length) return;
+  const B = LW.B, i = time == null ? B.length - 1 : B.findIndex((c) => c.t === time);
+  const c = B[i < 0 ? B.length - 1 : i], f = LW.fmt, up = c.c >= c.o, d = c.c - c.o, pc = c.o ? d / c.o * 100 : 0, k = up ? 'good' : 'bad';
+  const volS = (LW.usd ? '$' : '') + (c.vol >= 1e3 ? (c.vol / 1e3).toFixed(2) + 'K' : c.vol.toFixed(LW.usd ? 2 : 4)) + (LW.usd ? '' : ' Ξ');
+  tip.innerHTML = `<div class="lg1"><b>$${esc(LW.sym)}</b> / ${LW.usd ? 'USD' : 'ETH'} <span>· ${coinUi.kind === 'price' ? 'Price' : 'Market cap'} · ${TFL[coinUi.tf]} · Sleeve</span></div>
+    <div class="lg2">O <b class="${k}">${f(c.o)}</b> H <b class="${k}">${f(c.h)}</b> L <b class="${k}">${f(c.l)}</b> C <b class="${k}">${f(c.c)}</b> <b class="${k}">${d >= 0 ? '+' : '−'}${f(Math.abs(d))} (${d >= 0 ? '+' : '−'}${Math.abs(pc).toFixed(2)}%)</b></div>
+    <div class="lg3">Volume <b class="${k}">${volS}</b> <span>· ${c.buys} buys / ${c.sells} sells</span></div>`;
 }
 
 // ---------- fees: what a wallet and its linked accounts are owed ----------

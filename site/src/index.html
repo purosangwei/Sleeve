@@ -397,6 +397,29 @@ a.xc-top:hover .xc-id b{text-decoration:underline;text-underline-offset:3px}
 .srcl{width:20px;height:20px;border-radius:6px;display:block;opacity:.6;transition:opacity .2s,box-shadow .2s}.srcx{display:inline-flex;margin-left:-12px;align-self:center}.srcx:hover .srcl{opacity:1}
 .cp .seg button:hover .srcl{opacity:.8}.cp .seg button[aria-pressed=true] .srcl{opacity:1;box-shadow:0 0 0 1px rgba(255,255,255,.25),0 0 14px rgba(var(--rgb),.6)}
 #cSrc{align-items:center}
+/* chart: Lightweight Charts canvas with a DexScreener-style legend */
+.lwc{height:440px;width:100%}
+.cp .chtip{position:absolute;left:4px;top:2px;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:3px;font:400 12.5px/1.35 var(--f);color:#8395BA}
+.chtip .lg1{font-size:14px;color:#C9D6F2}.chtip .lg1 b{font-weight:600;color:#E8F1FF}.chtip .lg1 span{color:#8395BA}
+.chtip b{font-weight:500;font-variant-numeric:tabular-nums;margin-right:6px}.chtip b.good{color:#2EBD85}.chtip b.bad{color:#F6465D}
+.chtip .lg3 span{color:#8395BA}
+/* trades table: DexScreener level of detail, buys green and sells red */
+.trw{display:grid;grid-template-columns:1.35fr .7fr 1fr 1fr .8fr 1fr .8fr 26px;gap:8px;align-items:center;padding:10px 10px;border-bottom:1px solid rgba(143,193,255,.06);font:400 13.5px var(--f);font-variant-numeric:tabular-nums}
+.trw>span:nth-child(n+3):not(.ttr){text-align:right}.trw .ttr{text-align:right}
+.trw.th{font-size:12px;font-weight:500;color:#8395BA;border-bottom-color:rgba(143,193,255,.12);padding-top:12px}
+.trw.b{color:#2EBD85}.trw.s{color:#F6465D}
+.trw .tdt{color:#8D9BB8;font-size:13px}
+.trw .tty{display:flex;align-items:center;gap:8px;font-weight:500}
+.tx-ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none}
+.tx-ic.up{background:rgba(46,189,133,.15);color:#2EBD85}.tx-ic.dn{background:rgba(246,70,93,.15);color:#F6465D}
+.trw .tus{position:relative;align-self:stretch;display:flex;align-items:center;justify-content:flex-end}
+.trw .tus em{position:relative;font-style:normal;font-weight:500}
+.tbar{position:absolute;left:0;top:-6px;bottom:-6px;border-radius:2px}
+.trw.b .tbar{background:linear-gradient(90deg,rgba(46,189,133,.22),rgba(46,189,133,.06))}.trw.s .tbar{background:linear-gradient(90deg,rgba(246,70,93,.22),rgba(246,70,93,.06))}
+.trw .ttr a{color:#C9B8FF;text-decoration:none}.trw .ttr a:hover{text-decoration:underline}
+.trw .txl{color:#8395BA;display:flex;justify-content:flex-end}.trw .txl:hover{color:#E8F1FF}
+.trw:not(.th):hover{background:rgba(143,193,255,.035)}
+@media (max-width:760px){.trw{grid-template-columns:1fr .8fr 1fr 1fr 22px}.trw>span:nth-child(1),.trw>span:nth-child(5),.trw>span:nth-child(6){display:none}}
 /* upgrades log */
 .lg{margin-top:44px;max-width:720px}
 .lgrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:28px;padding:22px 0;border-top:1px solid var(--line)}
