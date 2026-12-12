@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-gmzJqXzLqXjuS59CbhZsAWuCpWu5C810uvkfIJ/BvyY=' 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://ethereum-sepolia-rpc.publicnode.com https://ethereum-rpc.publicnode.com https://gateway.tenderly.co; img-src 'self' data: blob:; frame-src https://dexscreener.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-zTKHnRwll/1tRCv0q85LqpK8J7LmkUae774C8i/zJX0=' 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://ethereum-sepolia-rpc.publicnode.com https://ethereum-rpc.publicnode.com https://gateway.tenderly.co; img-src 'self' data: blob:; frame-src https://dexscreener.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Sleeve · coins with a break switch, on Ethereum</title>
 <meta name="description" content="Launch a coin on Ethereum in one transaction. Liquidity locked for good, with an onchain break alarm and hash-based backup keys.">
@@ -389,6 +389,9 @@ a.xc-top:hover .xc-id b{text-decoration:underline;text-underline-offset:3px}
 .cp .xc-foot .fcta{font:700 14px var(--xf);background:#EFF3F4;color:#0F1419;padding:7px 16px;border-radius:999px}
 .cp .xc-foot .fcta:hover{background:#D7DBDC;box-shadow:none;transform:none}
 .cp a.xc-top:hover{background:rgba(231,233,234,.03)}
+.cp .cpa{align-items:baseline;gap:20px;margin-top:10px}
+.cp .cptk{font:500 22px/1 var(--f);letter-spacing:.04em;color:#A9C8FF;margin:0;text-shadow:0 0 18px rgba(var(--rgb),.45)}
+.cp .cptk i{font-style:normal;color:#6F86B8;margin-right:1px}
 /* upgrades log */
 .lg{margin-top:44px;max-width:720px}
 .lgrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:28px;padding:22px 0;border-top:1px solid var(--line)}
@@ -606,8 +609,8 @@ ${n}
 https://q-sleeve.fun/#/coin/${n}`)}`,c=q.test?`<a href="${q.explorer}/token/${n}" target="_blank" rel="noopener">Etherscan</a>`:`<a href="https://dexscreener.com/ethereum/${n}" target="_blank" rel="noopener">DexScreener</a><a href="https://gmgn.ai/eth/token/${n}" target="_blank" rel="noopener">GMGN</a><a href="${q.explorer}/token/${n}" target="_blank" rel="noopener">Etherscan</a>`,u=t?`<div class="live" role="status"><div class="lvt">$${he(r.symbol.toUpperCase())} is live</div><p class="lvd" id="lvd"></p>
       <div class="links">${c}<a href="${i}" target="_blank" rel="noopener" class="btn sm">Share on X</a></div></div>`:"",f=(L,W,D)=>`<span class="seg" id="${L}" role="group">${W.map(([Q,Z])=>`<button type="button" data-v="${Q}" aria-pressed="${String(Q)===String(D)}">${Z}</button>`).join("")}</span>`;Kt().innerHTML=`<section class="wrap">${u}</section><section class="wrap cp">
   <header class="cph">
-    <div class="cpl"><div class="cpid">${qv(r.symbol,r)}<div class="cpn"><div class="cpt"><h1>${he(r.name)}</h1><span class="tick">$${he(r.symbol.toUpperCase())}</span><span class="socials" id="socials"></span></div>
-      <div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${Ro(n)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${i}" target="_blank" rel="noopener">Share</a></div></div></div><div class="feecard" id="feeCard" hidden></div></div>
+    <div class="cpl"><div class="cpid">${qv(r.symbol,r)}<div class="cpn"><div class="cpt"><h1>${he(r.name)}</h1><span class="socials" id="socials"></span></div>
+      <div class="cpa"><span class="tick cptk"><i>$</i>${he(r.symbol.toUpperCase())}</span><button type="button" class="chip" id="copy" title="Copy the contract address">${Ro(n)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${i}" target="_blank" rel="noopener">Share</a></div></div></div><div class="feecard" id="feeCard" hidden></div></div>
     <div class="cps" aria-live="polite">
       <div><span class="lbl">Market cap</span><b id="sMc">\u2026</b></div>
       <div><span class="lbl">24h</span><b id="sCh">\u2026</b></div>

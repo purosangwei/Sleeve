@@ -834,8 +834,8 @@ async function pageCoin(addr, fresh = false) {
   const seg = (id, opts, cur) => `<span class="seg" id="${id}" role="group">${opts.map(([v, t]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join('')}</span>`;
   view().innerHTML = `<section class="wrap">${livePanel}</section><section class="wrap cp">
   <header class="cph">
-    <div class="cpl"><div class="cpid">${avatar(info.symbol, info)}<div class="cpn"><div class="cpt"><h1>${esc(info.name)}</h1><span class="tick">$${esc(info.symbol.toUpperCase())}</span><span class="socials" id="socials"></span></div>
-      <div class="cpa"><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div></div></div><div class="feecard" id="feeCard" hidden></div></div>
+    <div class="cpl"><div class="cpid">${avatar(info.symbol, info)}<div class="cpn"><div class="cpt"><h1>${esc(info.name)}</h1><span class="socials" id="socials"></span></div>
+      <div class="cpa"><span class="tick cptk"><i>$</i>${esc(info.symbol.toUpperCase())}</span><button type="button" class="chip" id="copy" title="Copy the contract address">${short(coin)}<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button><a class="chip" href="${share}" target="_blank" rel="noopener">Share</a></div></div></div><div class="feecard" id="feeCard" hidden></div></div>
     <div class="cps" aria-live="polite">
       <div><span class="lbl">Market cap</span><b id="sMc">…</b></div>
       <div><span class="lbl">24h</span><b id="sCh">…</b></div>
