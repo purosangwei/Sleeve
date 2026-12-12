@@ -245,6 +245,41 @@ section.wrap:has(.live){padding-bottom:0}section.wrap:empty{display:none}.two.ti
 .tdl{margin:12px 0 16px;display:flex;flex-direction:column;gap:7px;font-size:13.5px}.tdl div{display:flex;justify-content:space-between;gap:12px}.tdl dt{color:var(--dim)}.tdl dd{margin:0;font-variant-numeric:tabular-nums}
 .btn.wide{width:100%;padding:15px}.btn.sellb{background:#FFC2CA}
 .cinfo{margin-top:22px;padding:0 4px}.cinfo .about{margin-top:0;font-size:14px}.cinfo .charts{margin-top:14px;font-size:14px}
+/* coin page, one surface: no cards; content sits on a calm floor that the light falls onto */
+.cp::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,rgba(2,3,9,0) 0,rgba(2,3,9,.35) 26%,rgba(2,3,9,.86) 52%,rgba(2,3,9,.96) 100%)}
+body:has(.cp) #bg{-webkit-mask-image:linear-gradient(90deg,#000 0,#000 6%,transparent 16%,transparent 84%,#000 94%,#000 100%);mask-image:linear-gradient(90deg,#000 0,#000 6%,transparent 16%,transparent 84%,#000 94%,#000 100%)}
+.cp .cph{border-bottom:0;padding-bottom:34px}
+.cps>div{border-left:0;padding:4px 0 4px 40px}.cps>div:first-child{padding-left:0}
+.cps .lbl{font-size:12.5px}
+.chcard,.tpanel,.tabv{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border-radius:0}
+.chcard{padding:0}
+.tpanel{padding:2px 0 0 36px;border-left:1px solid rgba(143,193,255,.09)}
+.cpg{margin-top:6px;gap:36px}
+@media (max-width:1080px){.tpanel{padding:28px 0 0;border-left:0;border-top:1px solid rgba(143,193,255,.09)}}
+.tabv{padding:0;margin-top:2px}
+.chbody{-webkit-mask-image:linear-gradient(180deg,#000 82%,transparent);mask-image:linear-gradient(180deg,#000 82%,transparent)}
+#cnd .gl{stroke:rgba(143,193,255,.045)}
+/* toggles: words, not pills */
+.cp .seg{background:none;box-shadow:none;padding:0;gap:16px}
+.cp .seg button{padding:4px 0;border-radius:0;background:none!important;box-shadow:none!important;color:rgba(160,178,210,.55)}
+.cp .seg button:hover{color:var(--ink)}
+.cp .seg button[aria-pressed=true]{color:#fff;text-shadow:0 0 16px rgba(var(--rgb),.85)}
+.chbar{gap:28px;padding:0 0 14px}
+.tph{margin-bottom:6px}.tph .seg{gap:22px}.tph .seg button{font-size:17px;padding:4px 0}
+.cp .chip#slipB{background:none;border:0;padding:4px 0;color:var(--dim)}.cp .chip#slipB:hover{box-shadow:none;color:#fff}
+.qk{display:flex;gap:22px;margin:4px 0 6px}
+.qk button{background:none;border:0;border-radius:0;padding:4px 0;color:var(--dim);flex:none}
+.qk button:hover{box-shadow:none;color:#fff;text-shadow:0 0 14px rgba(var(--rgb),.8)}
+.tdl{border-top:1px solid rgba(143,193,255,.07);padding-top:16px}
+.cp .tabs{border-bottom-color:rgba(143,193,255,.07)}
+.lrow{border-bottom-color:rgba(143,193,255,.05)}
+/* fee line: part of the header, not a box */
+.feecard{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;margin-top:18px;gap:14px;border-radius:0}
+.fico{width:34px;height:34px;border-radius:10px}
+.famt{border-left:1px solid rgba(143,193,255,.12);padding:0 2px 0 16px}
+.fcta{margin-left:6px}
+
 
 /* upgrades log */
 .lg{margin-top:44px;max-width:720px}
