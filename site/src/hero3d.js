@@ -6,7 +6,7 @@
 // The pointer sends ripples through whatever shape is on screen; real trades fire a light pulse.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, ShaderMaterial, Points, AdditiveBlending,
-  Vector2, Vector3, Raycaster, Plane, Color, LineLoop, LineBasicMaterial, Group, ACESFilmicToneMapping, SRGBColorSpace, LineSegments as LineSegmentsT,
+  Vector2, Vector3, Raycaster, Plane, Color, LineLoop, LineBasicMaterial, Group, ACESFilmicToneMapping, SRGBColorSpace,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -230,74 +230,58 @@ export function mount(host, opts = {}) {
   return api;
 }
 
-// ---------- the whole site's backdrop: a deep starfield you drift through, and a warp between pages ----------
+// ---------- the whole site's backdrop: a deep starfield you drift through. Changing page dissolves it:
+// every star breaks loose, drifts, and settles into a new field, the way the landing's key falls apart.
 const SPACE_VERT = /* glsl */`
-uniform float uTravel, uSpeed, uTime, uPx, uSize, uPulse, uPulseAmp, uTintAmt, uDim;
+uniform float uTravel, uTime, uPx, uSize, uPulse, uPulseAmp, uTintAmt, uDim, uMorph;
 uniform vec3 uTint, uTint2, uPulseCol;
-attribute vec3 aBase; attribute vec4 aRand; attribute float aEnd;
+attribute vec3 aBase, aBase2; attribute vec4 aRand;
 varying vec3 vCol; varying float vA;
 const float L = 48.0;
 void main(){
-  vec3 p = aBase;
+  float m = clamp(uMorph * 1.6 - aRand.x * 0.6, 0.0, 1.0); m = m * m * (3.0 - 2.0 * m);
+  float burst = sin(m * 3.14159);
+  vec3 p = mix(aBase, aBase2, m) + normalize(aRand.yzw - 0.5) * burst * (1.0 + aRand.x * 2.6);
   p.z = mod(p.z + uTravel, L) - (L - 5.0);
-#ifdef STREAK
-  p.z -= aEnd * min(uSpeed * 0.09, 11.0);
-#endif
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;
   float depth = -mv.z;
   float big = step(0.982, aRand.y) * 2.4;
   float tw = 0.72 + 0.28 * sin(uTime * (0.8 + aRand.z * 2.6) + aRand.w * 40.0);
-  gl_PointSize = clamp(uSize * uPx * (0.55 + aRand.y * 0.8 + big) * (0.3 + 5.5 / max(depth, 1.0)), 1.0, 46.0);
+  gl_PointSize = clamp(uSize * uPx * (0.55 + aRand.y * 0.8 + big) * (0.3 + 5.5 / max(depth, 1.0)) * (1.0 + burst * 0.5), 1.0, 46.0);
   vec3 cold = mix(vec3(0.42, 0.62, 1.0), vec3(0.86, 0.93, 1.0), aRand.z);
   vec3 col = mix(cold, vec3(0.7, 0.62, 1.0), step(0.8, aRand.w) * 0.7);
+  col = mix(col, vec3(1.0, 0.78, 0.48), step(0.86, fract(aRand.y * 7.31 + aRand.z)) * 0.85);   // warm gold stars
   col = mix(col, mix(uTint, uTint2, aRand.w), uTintAmt * 0.75);
+  col = mix(col, vec3(1.0, 0.82, 0.6), burst * 0.35);
   float pt = uTime - uPulse;
   col += uPulseCol * exp(-pt * 2.4) * step(0.0, pt) * uPulseAmp * 0.9;
   vCol = col;
-  vA = tw * (0.45 + 0.7 * aRand.y + big * 0.3) * smoothstep(40.0, 16.0, depth) * smoothstep(0.3, 1.8, depth) * uDim;
-#ifdef STREAK
-  vA *= smoothstep(4.0, 26.0, uSpeed) * (1.0 - aEnd * 0.9) * 0.55;
-#endif
+  vA = tw * (0.45 + 0.7 * aRand.y + big * 0.3) * smoothstep(40.0, 16.0, depth) * smoothstep(0.3, 1.8, depth) * uDim * (1.0 + burst * 0.4);
 }`;
 const SPACE_DOT = /* glsl */`
 varying vec3 vCol; varying float vA;
 void main(){ vec2 c = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(c)); a *= a; if (a < 0.01) discard; gl_FragColor = vec4(vCol * a, a * vA); }`;
-const SPACE_LINE = /* glsl */`
-varying vec3 vCol; varying float vA;
-void main(){ gl_FragColor = vec4(vCol * vA, vA); }`;
 
 export function space(host) {
   const small = matchMedia('(max-width: 760px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
-  const N = small ? 7000 : 14000, NS = Math.floor(N / 3);
+  const N = small ? 7000 : 14000;
   const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
   const dpr = Math.min(small ? 1.25 : 1.5, devicePixelRatio || 1);
   renderer.setPixelRatio(dpr); renderer.toneMapping = ACESFilmicToneMapping; renderer.outputColorSpace = SRGBColorSpace; renderer.setClearColor(0x000000, 0);
   host.append(renderer.domElement);
   const scene = new Scene(), camera = new PerspectiveCamera(58, 1, 0.05, 80);
   camera.position.set(0, 0, 6);
-
-  const base = new Float32Array(N * 3), rnd = new Float32Array(N * 4);
-  for (let i = 0; i < N; i++) {
-    const a = Math.random() * Math.PI * 2, r = 0.5 + Math.pow(Math.random(), 0.85) * 10;
-    base.set([Math.cos(a) * r, Math.sin(a) * r * 0.7, -Math.random() * 48], i * 3);
-    rnd.set([Math.random(), Math.random(), Math.random(), Math.random()], i * 4);
-  }
-  const uni = { uTravel: { value: 0 }, uSpeed: { value: 0.5 }, uTime: { value: 0 }, uPx: { value: dpr * (small ? 1.5 : 1.7) }, uSize: { value: small ? 2.6 : 2.4 },
+  const field = () => { const f = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, r = 0.5 + Math.pow(Math.random(), 0.85) * 10; f.set([Math.cos(a) * r, Math.sin(a) * r * 0.7, -Math.random() * 48], i * 3); } return f; };
+  const A = field(), B = field(), rnd = new Float32Array(N * 4);
+  for (let i = 0; i < N * 4; i++) rnd[i] = Math.random();
+  const uni = { uTravel: { value: 0 }, uTime: { value: 0 }, uPx: { value: dpr * (small ? 1.5 : 1.7) }, uSize: { value: small ? 2.6 : 2.4 }, uMorph: { value: 0 },
     uPulse: { value: -10 }, uPulseAmp: { value: 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) }, uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() }, uDim: { value: 1 } };
-  const dotsGeo = new BufferGeometry();
-  dotsGeo.setAttribute('position', new BufferAttribute(base, 3)); dotsGeo.setAttribute('aBase', new BufferAttribute(base, 3));
-  dotsGeo.setAttribute('aRand', new BufferAttribute(rnd, 4)); dotsGeo.setAttribute('aEnd', new BufferAttribute(new Float32Array(N), 1));
-  const dotsMat = new ShaderMaterial({ vertexShader: SPACE_VERT, fragmentShader: SPACE_DOT, uniforms: uni, transparent: true, depthWrite: false, blending: AdditiveBlending });
-  const dots = new Points(dotsGeo, dotsMat); dots.frustumCulled = false; scene.add(dots);
-  // streaks: a head and a tail per star, only seen at warp speed
-  const lb = new Float32Array(NS * 6), lr = new Float32Array(NS * 8), le = new Float32Array(NS * 2);
-  for (let i = 0; i < NS; i++) { const s = base.subarray(i * 3, i * 3 + 3), q = rnd.subarray(i * 4, i * 4 + 4); lb.set(s, i * 6); lb.set(s, i * 6 + 3); lr.set(q, i * 8); lr.set(q, i * 8 + 4); le[i * 2 + 1] = 1; }
-  const lineGeo = new BufferGeometry();
-  lineGeo.setAttribute('position', new BufferAttribute(lb, 3)); lineGeo.setAttribute('aBase', new BufferAttribute(lb, 3));
-  lineGeo.setAttribute('aRand', new BufferAttribute(lr, 4)); lineGeo.setAttribute('aEnd', new BufferAttribute(le, 1));
-  const lineMat = new ShaderMaterial({ vertexShader: SPACE_VERT, fragmentShader: SPACE_LINE, uniforms: uni, defines: { STREAK: 1 }, transparent: true, depthWrite: false, blending: AdditiveBlending });
-  const lines = new LineSegmentsT(lineGeo, lineMat); lines.frustumCulled = false; scene.add(lines);
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(A, 3)); geo.setAttribute('aBase', new BufferAttribute(A, 3)); geo.setAttribute('aBase2', new BufferAttribute(B, 3));
+  geo.setAttribute('aRand', new BufferAttribute(rnd, 4));
+  const mat = new ShaderMaterial({ vertexShader: SPACE_VERT, fragmentShader: SPACE_DOT, uniforms: uni, transparent: true, depthWrite: false, blending: AdditiveBlending });
+  const dots = new Points(geo, mat); dots.frustumCulled = false; scene.add(dots);
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
@@ -309,34 +293,39 @@ export function space(host) {
   let mx = 0, my = 0;
   const onMove = (e) => { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; };
   addEventListener('pointermove', onMove, { passive: true });
-  const t0 = performance.now(); let prev = t0, raf = 0, alive = true, speed = 0.5, warpAt = -1, resolveWarp = null;
-  const BASE = 0.5;
+  const t0 = performance.now(); let prev = t0, raf = 0, alive = true;
+  let mFrom = 0, mTo = 0, mAt = -1, resolveMid = null;
+  const DUR = 1.6;
   function frame(now) {
     raf = requestAnimationFrame(frame);
     if (document.hidden) { prev = now; return; }
     const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
-    let target = BASE, ease = 0.04;
-    if (warpAt >= 0) {
-      const w = (now - warpAt) / 1000;
-      if (w < 0.5) { target = 95; ease = 0.09; } else if (w < 0.65) target = 95; else { target = BASE; ease = 0.035; if (w > 2.2) warpAt = -1; }
-      if (w >= 0.46 && resolveWarp) { resolveWarp(); resolveWarp = null; }
+    let burst = 0;
+    if (mAt >= 0) {
+      const k = Math.min(1, (now - mAt) / 1000 / DUR);
+      uni.uMorph.value = mFrom + (mTo - mFrom) * k;
+      burst = Math.sin(k * Math.PI);
+      if (k >= 0.4 && resolveMid) { resolveMid(); resolveMid = null; }
+      if (k >= 1) mAt = -1;
     }
-    speed += (target - speed) * ease;
-    uni.uSpeed.value = speed; uni.uTravel.value += speed * dt; uni.uTime.value = (now - t0) / 1000;
-    const k = Math.min(1, speed / 60);
-    camera.fov = 58 + k * 22; camera.updateProjectionMatrix();
+    uni.uTravel.value += (0.5 + burst * 1.5) * dt; uni.uTime.value = (now - t0) / 1000;
     camera.position.x += (mx * 0.5 - camera.position.x) * 0.03; camera.position.y += (-my * 0.35 - camera.position.y) * 0.03;
     camera.lookAt(0, 0, -30);
-    bloom.strength = 0.8 + k * 0.3;
+    bloom.strength = 0.85 + burst * 0.35;
     composer.render();
   }
   raf = requestAnimationFrame(frame);
   return {
-    warp() { warpAt = performance.now(); return new Promise((r) => { resolveWarp = r; setTimeout(() => { if (resolveWarp === r) { r(); resolveWarp = null; } }, 900); }); },
+    // dissolve into the other field; resolves once the stars have broken loose, so the page can change under them
+    warp() {
+      if (mAt >= 0) return Promise.resolve();
+      mFrom = uni.uMorph.value; mTo = mFrom < 0.5 ? 1 : 0; mAt = performance.now();
+      return new Promise((r) => { resolveMid = r; setTimeout(() => { if (resolveMid === r) { r(); resolveMid = null; } }, 1200); });
+    },
     pulse(buy = true, amp = 1) { uni.uPulse.value = (performance.now() - t0) / 1000; uni.uPulseAmp.value = amp * 0.6; uni.uPulseCol.value.setRGB(...(buy ? [0.3, 1, 0.65] : [1, 0.35, 0.3])); },
     setHue(h) { if (h == null) { uni.uTintAmt.value = 0; return; } uni.uTint.value.copy(hsl(h, 0.85, 0.62)); uni.uTint2.value.copy(hsl(h + 38, 0.8, 0.7)); uni.uTintAmt.value = 0.8; },
     dim(v) { uni.uDim.value = v; },
     destroy() { if (!alive) return; alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove);
-      dotsGeo.dispose(); lineGeo.dispose(); dotsMat.dispose(); lineMat.dispose(); composer.dispose?.(); renderer.dispose(); renderer.domElement.remove(); },
+      geo.dispose(); mat.dispose(); composer.dispose?.(); renderer.dispose(); renderer.domElement.remove(); },
   };
 }
