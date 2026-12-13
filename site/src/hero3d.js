@@ -6,7 +6,7 @@
 // The pointer sends ripples through whatever shape is on screen; real trades fire a light pulse.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, BufferGeometry, BufferAttribute, ShaderMaterial, Points, AdditiveBlending,
-  Vector2, Vector3, Raycaster, Plane, Color, LineLoop, LineBasicMaterial, Group, ACESFilmicToneMapping, SRGBColorSpace,
+  Vector2, Vector3, Raycaster, Plane, Color, CanvasTexture, LineLoop, LineBasicMaterial, Group, ACESFilmicToneMapping, SRGBColorSpace,
 } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -236,7 +236,7 @@ const SPACE_VERT = /* glsl */`
 uniform float uTravel, uTime, uPx, uSize, uPulse, uPulseAmp, uTintAmt, uDim, uMorph;
 uniform vec3 uTint, uTint2, uPulseCol;
 attribute vec3 aBase, aBase2; attribute vec4 aRand;
-varying vec3 vCol; varying float vA;
+varying vec3 vCol; varying float vA; varying float vG;
 const float L = 48.0;
 void main(){
   float m = clamp(uMorph * 1.6 - aRand.x * 0.6, 0.0, 1.0); m = m * m * (3.0 - 2.0 * m);
@@ -248,7 +248,8 @@ void main(){
   float depth = -mv.z;
   float big = step(0.982, aRand.y) * 2.4;
   float tw = 0.72 + 0.28 * sin(uTime * (0.8 + aRand.z * 2.6) + aRand.w * 40.0);
-  gl_PointSize = clamp(uSize * uPx * (0.55 + aRand.y * 0.8 + big) * (0.3 + 5.5 / max(depth, 1.0)) * (1.0 + burst * 0.5), 1.0, 46.0);
+  gl_PointSize = clamp(2.1 * uSize * uPx * (0.55 + aRand.y * 0.8 + big) * (0.3 + 5.5 / max(depth, 1.0)) * (1.0 + burst * 0.5), 2.0, 72.0);
+  vG = floor(fract(aRand.x * 13.7 + aRand.y * 5.3) * 32.0);
   // the quantum rain's palette: cyan, violet, deep blue, ice, lilac, and a few white
   float k = fract(aRand.z * 5.97 + aRand.w * 3.13);
   vec3 col = k < 0.2 ? vec3(0.37, 0.83, 1.0) : k < 0.36 ? vec3(0.61, 0.55, 1.0) : k < 0.56 ? vec3(0.24, 0.48, 1.0)
@@ -260,12 +261,32 @@ void main(){
   vA = tw * (0.45 + 0.7 * aRand.y + big * 0.3) * smoothstep(40.0, 16.0, depth) * smoothstep(0.3, 1.8, depth) * uDim * (1.0 + burst * 0.4);
 }`;
 const SPACE_DOT = /* glsl */`
-varying vec3 vCol; varying float vA;
-void main(){ vec2 c = gl_PointCoord - 0.5; float a = smoothstep(0.5, 0.0, length(c)); a *= a; if (a < 0.01) discard; gl_FragColor = vec4(vCol * a, a * vA); }`;
+uniform sampler2D uGlyphs;
+varying vec3 vCol; varying float vA; varying float vG;
+void main(){
+  vec2 cell = vec2(mod(vG, 8.0), floor(vG / 8.0));
+  vec2 uv = vec2((cell.x + gl_PointCoord.x) / 8.0, 1.0 - (cell.y + gl_PointCoord.y) / 4.0);
+  float a = texture2D(uGlyphs, uv).a;
+  if (a < 0.02) discard;
+  gl_FragColor = vec4(vCol * a, a * vA);
+}`;
+// the quantum rain's symbols, drawn once into an 8x4 atlas the stars sample from
+function glyphAtlas() {
+  const G = ['|0⟩', '|1⟩', '|+⟩', '|−⟩', '|ψ⟩', '⟨ψ|', 'H', 'X', 'Z', 'T', '⊗', '√½', 'π/4', 'e^iθ', 'α', 'β', 'ρ', 'Σ', 'QFT', 'CNOT', 'U', '0', '1', 'λ', 'ħ', 'ψ', 'φ', 'θ', '⊕', 'Y', 'S', '∞'];
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  G.forEach((t, i) => {
+    const x = (i % 8) * 64 + 32, y = Math.floor(i / 8) * 64 + 33;
+    let px = 44; g.font = `500 ${px}px ui-sans-serif, system-ui, sans-serif`;
+    while (g.measureText(t).width > 58 && px > 14) { px -= 2; g.font = `500 ${px}px ui-sans-serif, system-ui, sans-serif`; }
+    g.fillText(t, x, y);
+  });
+  const tex = new CanvasTexture(c); tex.anisotropy = 1; return tex;
+}
 
 export function space(host) {
   const small = matchMedia('(max-width: 760px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
-  const N = small ? 7000 : 14000;
+  const N = small ? 4000 : 8000;
   const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
   const dpr = Math.min(small ? 1.25 : 1.5, devicePixelRatio || 1);
   renderer.setPixelRatio(dpr); renderer.toneMapping = ACESFilmicToneMapping; renderer.outputColorSpace = SRGBColorSpace; renderer.setClearColor(0x000000, 0);
@@ -276,7 +297,7 @@ export function space(host) {
   const A = field(), B = field(), rnd = new Float32Array(N * 4);
   for (let i = 0; i < N * 4; i++) rnd[i] = Math.random();
   const uni = { uTravel: { value: 0 }, uTime: { value: 0 }, uPx: { value: dpr * (small ? 1.5 : 1.7) }, uSize: { value: small ? 2.6 : 2.4 }, uMorph: { value: 0 },
-    uPulse: { value: -10 }, uPulseAmp: { value: 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) }, uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() }, uDim: { value: 0.7 } };
+    uPulse: { value: -10 }, uPulseAmp: { value: 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) }, uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() }, uDim: { value: 0.7 }, uGlyphs: { value: glyphAtlas() } };
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(A, 3)); geo.setAttribute('aBase', new BufferAttribute(A, 3)); geo.setAttribute('aBase2', new BufferAttribute(B, 3));
   geo.setAttribute('aRand', new BufferAttribute(rnd, 4));
