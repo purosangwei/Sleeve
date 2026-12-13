@@ -412,7 +412,7 @@ async function shrink(f) {
 async function pageExplore() {
   view().innerHTML = `<section class="journey" id="journey"><div class="jstage">
             <div class="jp jp0 wrap herow" data-from="0" data-to="0.16">
-        <div class="hcopy"><h1 class="htl">An ace up your sleeve for when the curves break.</h1>
+        <div class="hcopy"><h1 class="htl">The post-quantum launchpad for Ethereum.</h1>
         <p class="hsub">A backup key that doesn't rely on elliptic curves, built into every coin. Quantum or not, if wallet keys fall, yours still holds.</p>
         <div class="hcta"><a class="btn" href="#/launch">Launch a coin</a><button type="button" class="lnk2" id="qday">Simulate a break</button></div>
         <p class="qstat" id="qstat" role="status">Alarm armed.</p>
