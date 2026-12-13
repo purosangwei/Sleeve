@@ -276,7 +276,7 @@ export function space(host) {
   const A = field(), B = field(), rnd = new Float32Array(N * 4);
   for (let i = 0; i < N * 4; i++) rnd[i] = Math.random();
   const uni = { uTravel: { value: 0 }, uTime: { value: 0 }, uPx: { value: dpr * (small ? 1.5 : 1.7) }, uSize: { value: small ? 2.6 : 2.4 }, uMorph: { value: 0 },
-    uPulse: { value: -10 }, uPulseAmp: { value: 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) }, uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() }, uDim: { value: 1 } };
+    uPulse: { value: -10 }, uPulseAmp: { value: 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) }, uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() }, uDim: { value: 0.55 } };
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(A, 3)); geo.setAttribute('aBase', new BufferAttribute(A, 3)); geo.setAttribute('aBase2', new BufferAttribute(B, 3));
   geo.setAttribute('aRand', new BufferAttribute(rnd, 4));
@@ -285,7 +285,7 @@ export function space(host) {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.85, 0.55, 0.0);
+  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.6, 0.5, 0.0);
   composer.addPass(bloom); composer.addPass(new OutputPass());
   const size = () => { const w = host.clientWidth || innerWidth, h = host.clientHeight || innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
   size(); const ro = new ResizeObserver(size); ro.observe(host);
@@ -311,7 +311,7 @@ export function space(host) {
     uni.uTravel.value += (0.5 + burst * 1.5) * dt; uni.uTime.value = (now - t0) / 1000;
     camera.position.x += (mx * 0.5 - camera.position.x) * 0.03; camera.position.y += (-my * 0.35 - camera.position.y) * 0.03;
     camera.lookAt(0, 0, -30);
-    bloom.strength = 0.85 + burst * 0.35;
+    bloom.strength = 0.6 + burst * 0.3;
     composer.render();
   }
   raf = requestAnimationFrame(frame);
