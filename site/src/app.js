@@ -510,14 +510,22 @@ async function pageExplore() {
       : `<p class="dim pad">${coins.length ? (coins.some((c) => !c.ts) ? 'Loading coins…' : 'No coins match. <button type="button" class="lnk" id="clr">Clear search</button>') : 'No coins yet. <a href="#/launch">Launch the first one</a>.'}</p>`);
     $('#clr')?.addEventListener('click', () => { exploreState.q = ''; $('#q').value = ''; draw(); });
   };
+  const usdK = (v) => !ethUsd || !isFinite(v) ? '–' : v >= 1e6 ? '$' + (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? '$' + (v / 1e3).toFixed(v >= 1e5 ? 0 : 1) + 'K' : '$' + Math.round(v);
+  const lastBuyCells = (c) => { const b = c.lastBuy; if (!b) return '<span><i>BUY</i><b>–</b></span><span><i>GOT</i><b>–</b></span>';
+    return `<span><i>BUY</i><b>${usdK(Number(b.eth) / 1e18 * ethUsd)}</b></span><span><i>GOT</i><b>${big(Number(b.coins) / 1e18).toUpperCase()}</b></span>`; };
+  // the buybot's emoji line: the coin's own picture, one chip per ~$25 of its latest buy, popping in a wave
+  const emojiRow = (c) => { const img = c.meta?.image; const usd = c.lastBuy ? Number(c.lastBuy.eth) / 1e18 * ethUsd : 0;
+    const n = Math.max(6, Math.min(26, Math.round(usd / 25) || 6));
+    return `<div class="emo" aria-hidden="true">${Array.from({ length: n }, (_, k) => `<i style="--k:${k}${img ? `;background-image:url('${esc(img)}')` : ''}">${img ? '' : esc(c.symbol[0] || 'S')}</i>`).join('')}</div>`; };
   const drawStrip = () => {
     const nowS = Date.now() / 1000;
     const top = [...coins].filter((c) => shown(c, nowS) && c.uri !== '' && (c.meta ? c.meta.image : true)).sort((a, b) => (b.vol > a.vol ? 1 : b.vol < a.vol ? -1 : b.mc > a.mc ? 1 : -1)).slice(0, 12), now = Date.now() / 1000;
     if (!top.length) { $('.strip').hidden = true; return; }
     const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" data-img="${c.meta?.image ? esc(c.meta.image) : ''}" style="--h:${hue(c.coin)};--d:${(i * 0.9).toFixed(1)}s" aria-label="${esc(c.name)}, number ${i + 1}"><i class="tbg" style="${c.meta?.image ? `background-image:url('${esc(c.meta.image)}')` : banner(c)}"></i>${c.meta?.image ? `<div class="tb ti"><i style="background-image:url('${esc(c.meta.image)}')"></i><img src="${esc(c.meta.image)}" alt=""></div>` : `<div class="tb" style="${banner(c)}"></div>`}
-      <div class="tp"><div class="tk"><span>${esc(c.symbol.toUpperCase())}<i>MARKET CAP</i></span><i>TRENDING</i></div>
-      <div class="tmr"><div class="tm">${mcap(c.mc)}</div><div class="tr">#${i + 1}</div></div>
-      <div class="ts"><span><i>VOLUME</i><b>${c.allVol ? eth(c.allVol, 2) : '0'} ETH</b></span><span><i>SHIELDED</i><b>${c.shielded == null ? '–' : Math.round(c.shielded) + '%'}</b></span><em>SLEEVE</em></div></div></a>`;
+      <div class="tp"><div class="tk"><span>${esc(c.symbol.toUpperCase())}<i>MARKET CAP</i></span><i>SLEEVE TRENDING</i></div>
+      <div class="tmr"><div class="tm">${mcap(c.mc).toUpperCase()}</div><div class="tr"><i class="tlogo" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M16.5 7.2c-1-1.2-2.6-1.9-4.4-1.9-2.6 0-4.3 1.3-4.3 3.2 0 4.3 8.9 2.4 8.9 6.9 0 2-1.9 3.4-4.6 3.4-2 0-3.7-.8-4.8-2.1" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></i>#${i + 1}</div></div>
+      <div class="ts">${lastBuyCells(c)}<span><i>24H VOL</i><b>${usdK(Number(formatEther(c.vol || 0n)) * ethUsd)}</b></span><em>SLEEVE</em></div>
+      ${emojiRow(c)}</div></a>`;
     const html = top.map(card).join('');
     $('#track').innerHTML = html + (top.length >= 4 ? html.replace(/class="tc"/g, 'class="tc" aria-hidden="true" tabindex="-1"') : '');
     $('#track').classList.toggle('still', top.length < 4);
@@ -541,7 +549,7 @@ async function pageExplore() {
     coins = d.coins.map((c) => {
       const info = cache.get(c.coin) || { coin: c.coin, name: c.name, symbol: c.symbol, supply: BigInt(c.supply), uri: c.uri, meta: null };
       if (!cache.has(c.coin)) { cache.set(c.coin, info); if (c.uri) info.metaP = loadMeta(c.uri).then((m) => (info.meta = m)).catch(() => null); }
-      return Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: BigInt(c.allVol || 0), ts: c.ts, live: c.live, n: c.n, shielded: c.shielded });
+      return Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: BigInt(c.allVol || 0), ts: c.ts, live: c.live, n: c.n, shielded: c.shielded, lastBuy: c.lastBuy });
     });
     draw(); drawStrip(); heroStats(d);
     // keep the hero live: refresh every 20 s and fire a pulse for every coin whose volume moved
@@ -554,7 +562,7 @@ async function pageExplore() {
           const before = prev.get(c.coin), after = BigInt(c.allVol || 0);
           if (before !== undefined && after > before) { pulseSphere(true); heroLog(`${eth(after - before, 3)} ETH traded on $${c.symbol}`); }
           prev.set(c.coin, after);
-          const info = cache.get(c.coin); if (info) Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: after, live: c.live, shielded: c.shielded });
+          const info = cache.get(c.coin); if (info) Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: after, live: c.live, shielded: c.shielded, lastBuy: c.lastBuy });
         }
         heroStats(d2); draw(); drawStrip();
       } catch {}

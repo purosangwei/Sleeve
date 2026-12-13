@@ -70,6 +70,7 @@ async function shieldedOf(bal) {
   ws.forEach(([, v], i) => { held += v; if (regs[i]) safe += v; });
   return held ? Number(safe * 1000n / held) / 10 : 0;
 }
+function lastBuyOf(coin) { const t = books.get(coin)?.trades; if (!t) return null; for (let i = t.length - 1; i >= 0; i--) if (t[i].buy) return { eth: String(t[i].eth), coins: String(t[i].coins), ts: t[i].ts || 0 }; return null; }
 async function indexCoin(c, head) {
   if (!c.block) return;
   let b = books.get(c.coin);
@@ -151,7 +152,7 @@ async function refresh() {
     for (const f of fees) vol[f.coin] = (vol[f.coin] || 0n) + f.amount;
     const list = [...coins.values()].filter((c) => c.name).map((c) => ({
       coin: c.coin, n: c.n, name: c.name, symbol: c.symbol, uri: c.uri, supply: String(c.supply), sqrtP: String(c.sqrtP || 0n),
-      vol: String(c.bps ? (vol[c.coin] || 0n) * 10000n / c.bps : 0n), allVol: String(c.bps ? (feesAll[c.coin] || 0n) * 10000n / c.bps : 0n), ts: c.ts || 0, live: c.day >= today - 7, shielded: books.get(c.coin)?.shielded ?? null,
+      vol: String(c.bps ? (vol[c.coin] || 0n) * 10000n / c.bps : 0n), allVol: String(c.bps ? (feesAll[c.coin] || 0n) * 10000n / c.bps : 0n), ts: c.ts || 0, live: c.day >= today - 7, shielded: books.get(c.coin)?.shielded ?? null, lastBuy: lastBuyOf(c.coin),
     }));
     // platform totals for the counters: all-time volume, fees set aside for research, the Q-day pot
     const allVol = list.reduce((a, c) => a + BigInt(c.allVol), 0n), allFees = Object.values(feesAll).reduce((a, b) => a + b, 0n);
