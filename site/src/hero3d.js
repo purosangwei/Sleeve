@@ -255,7 +255,7 @@ void main(){
   float pt = uTime - uPulse;
   col += uPulseCol * exp(-pt * 2.4) * step(0.0, pt) * uPulseAmp * 0.9;
   vCol = col;
-  vA = tw * (0.45 + 0.7 * aRand.y + big * 0.3) * smoothstep(46.0, 30.0, depth) * smoothstep(0.3, 1.8, depth) * uDim;
+  vA = tw * (0.45 + 0.7 * aRand.y + big * 0.3) * smoothstep(40.0, 16.0, depth) * smoothstep(0.3, 1.8, depth) * uDim;
 #ifdef STREAK
   vA *= smoothstep(4.0, 26.0, uSpeed) * (1.0 - aEnd * 0.9) * 0.55;
 #endif
