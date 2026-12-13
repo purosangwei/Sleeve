@@ -248,7 +248,7 @@ void main(){
   float depth = -mv.z;
   float big = step(0.982, aRand.y) * 2.4;
   float tw = 0.72 + 0.28 * sin(uTime * (0.8 + aRand.z * 2.6) + aRand.w * 40.0);
-  gl_PointSize = clamp(2.1 * uSize * uPx * (0.55 + aRand.y * 0.8 + big) * (0.3 + 5.5 / max(depth, 1.0)) * (1.0 + burst * 0.5), 2.0, 72.0);
+  gl_PointSize = clamp(2.1 * uSize * uPx * (0.55 + aRand.y * 0.8 + big) * (0.3 + 5.5 / max(depth, 1.0)) * (1.0 + burst * 0.5), uPx * 5.5, 72.0);
   vG = floor(fract(aRand.x * 13.7 + aRand.y * 5.3) * 32.0);
   // the quantum rain's palette: cyan, violet, deep blue, ice, lilac, and a few white
   float k = fract(aRand.z * 5.97 + aRand.w * 3.13);
@@ -266,7 +266,7 @@ varying vec3 vCol; varying float vA; varying float vG;
 void main(){
   vec2 cell = vec2(mod(vG, 8.0), floor(vG / 8.0));
   vec2 uv = vec2((cell.x + gl_PointCoord.x) / 8.0, 1.0 - (cell.y + gl_PointCoord.y) / 4.0);
-  float a = smoothstep(0.25, 0.6, texture2D(uGlyphs, uv).a);
+  float a = smoothstep(0.3, 0.55, texture2D(uGlyphs, uv, -0.8).a);
   if (a < 0.02) discard;
   gl_FragColor = vec4(vCol * a, a * vA);
 }`;
@@ -274,14 +274,21 @@ void main(){
 function glyphAtlas() {
   const G = ['|0⟩', '|1⟩', '|+⟩', '|−⟩', '|ψ⟩', '⟨ψ|', 'H', 'X', 'Z', 'T', '⊗', '√½', 'π/4', 'e^iθ', 'α', 'β', 'ρ', 'Σ', 'QFT', 'CNOT', 'U', '0', '1', 'λ', 'ħ', 'ψ', 'φ', 'θ', '⊕', 'Y', 'S', '∞'];
   const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  G.forEach((t, i) => {
-    const x = (i % 8) * 128 + 64, y = Math.floor(i / 8) * 128 + 66;
-    let px = 88; g.font = `600 ${px}px ui-sans-serif, system-ui, sans-serif`;
-    while (g.measureText(t).width > 116 && px > 28) { px -= 4; g.font = `600 ${px}px ui-sans-serif, system-ui, sans-serif`; }
-    g.fillText(t, x, y);
-  });
-  const tex = new CanvasTexture(c); tex.anisotropy = 1; return tex;
+  const g = c.getContext('2d');
+  const draw = () => {
+    const fam = getComputedStyle(document.body).fontFamily || 'ui-sans-serif, system-ui, sans-serif';
+    g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    G.forEach((t, i) => {
+      const x = (i % 8) * 128 + 64, y = Math.floor(i / 8) * 128 + 66;
+      let px = 88; g.font = `500 ${px}px ${fam}`;
+      while (g.measureText(t).width > 116 && px > 28) { px -= 4; g.font = `500 ${px}px ${fam}`; }
+      g.fillText(t, x, y);
+    });
+  };
+  draw();
+  const tex = new CanvasTexture(c); tex.anisotropy = 1;
+  document.fonts?.ready.then(() => { draw(); tex.needsUpdate = true; });
+  return tex;
 }
 
 export function space(host) {
@@ -297,7 +304,7 @@ export function space(host) {
   const A = field(), B = field(), rnd = new Float32Array(N * 4);
   for (let i = 0; i < N * 4; i++) rnd[i] = Math.random();
   const uni = { uTravel: { value: 0 }, uTime: { value: 0 }, uPx: { value: dpr * (small ? 1.5 : 1.7) }, uSize: { value: small ? 2.6 : 2.4 }, uMorph: { value: 0 },
-    uPulse: { value: -10 }, uPulseAmp: { value: 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) }, uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() }, uDim: { value: 0.85 }, uGlyphs: { value: glyphAtlas() } };
+    uPulse: { value: -10 }, uPulseAmp: { value: 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) }, uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() }, uDim: { value: 1.0 }, uGlyphs: { value: glyphAtlas() } };
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(A, 3)); geo.setAttribute('aBase', new BufferAttribute(A, 3)); geo.setAttribute('aBase2', new BufferAttribute(B, 3));
   geo.setAttribute('aRand', new BufferAttribute(rnd, 4));
@@ -306,7 +313,7 @@ export function space(host) {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.4, 0.35, 0.1);
+  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.08, 0.25, 0.2);
   composer.addPass(bloom); composer.addPass(new OutputPass());
   const size = () => { const w = host.clientWidth || innerWidth, h = host.clientHeight || innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
   size(); const ro = new ResizeObserver(size); ro.observe(host);
@@ -332,7 +339,7 @@ export function space(host) {
     uni.uTravel.value += (0.5 + burst * 1.5) * dt; uni.uTime.value = (now - t0) / 1000;
     camera.position.x += (mx * 0.5 - camera.position.x) * 0.03; camera.position.y += (-my * 0.35 - camera.position.y) * 0.03;
     camera.lookAt(0, 0, -30);
-    bloom.strength = 0.4 + burst * 0.25;
+    bloom.strength = 0.08 + burst * 0.2;
     composer.render();
   }
   raf = requestAnimationFrame(frame);
