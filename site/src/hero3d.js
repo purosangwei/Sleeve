@@ -322,7 +322,7 @@ export function space(host) {
       mFrom = uni.uMorph.value; mTo = mFrom < 0.5 ? 1 : 0; mAt = performance.now();
       return new Promise((r) => { resolveMid = r; setTimeout(() => { if (resolveMid === r) { r(); resolveMid = null; } }, 1200); });
     },
-    pulse(buy = true, amp = 1) { uni.uPulse.value = (performance.now() - t0) / 1000; uni.uPulseAmp.value = amp * 0.6; uni.uPulseCol.value.setRGB(...(buy ? [0.3, 1, 0.65] : [1, 0.35, 0.3])); },
+    pulse(buy = true, amp = 1) { uni.uPulse.value = (performance.now() - t0) / 1000; uni.uPulseAmp.value = amp * 0.6; uni.uPulseCol.value.setRGB(...(buy ? [0.5, 0.9, 1] : [0.79, 0.72, 1])); },
     setHue() { /* stars keep the rain's colours on every page */ },
     dim(v) { uni.uDim.value = v; },
     destroy() { if (!alive) return; alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove);
