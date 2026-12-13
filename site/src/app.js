@@ -1143,11 +1143,10 @@ async function pageCoin(addr, fresh = false) {
   let fx = null, seenN = -1;
   document.getElementById('cpfx')?.remove();
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const host = document.createElement('div'); host.className = 'cpfx'; host.id = 'cpfx'; host.setAttribute('aria-hidden', 'true'); document.body.append(host);
-    fx = mountBeams(host, hue(coin));
-    if (!fx) host.remove();
+    const host = document.createElement('div');
+    fx = SPACE ? { pulse: (b, a) => SPACE?.pulse(b, a), setHue: (h) => SPACE?.setHue(h), destroy: () => SPACE?.setHue(null) } : null;
     if (fx) {
-      $('#cpfx').classList.add('on');
+      fx.setHue(hue(coin));
       imgHue(info.meta?.image).then((h) => fx?.setHue(h));
       setTimeout(() => { const last = trades[trades.length - 1]; fx?.pulse(last ? last.buy : true, 0.8); }, 700);
       const off = () => { if (location.hash.includes(coin)) return; fx?.destroy(); fx = null; host.remove(); removeEventListener('hashchange', off); };
@@ -1576,11 +1575,34 @@ function rain() {
     col.append(r); bg.insertBefore(col, bg.lastChild);
   }
 }
+// One starfield behind every page; changing page warps through it.
+let SPACE = null;
+function startSpace() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || typeof __HERO3D__ !== 'string') return;
+  try { if (!document.createElement('canvas').getContext('webgl2')) return; } catch { return; }
+  const host = document.createElement('div'); host.id = 'space'; host.setAttribute('aria-hidden', 'true'); document.body.prepend(host);
+  import(__HERO3D__).then((m) => { SPACE = m.space(host); host.classList.add('on'); }).catch(() => host.remove());
+}
+let navN = 0;
+async function navigate() {
+  const n = ++navN, v = view();
+  const home = !(location.hash.replace(/^#/, '') || '/').match(/^\/(launch|flagship|fees|coin|log)/);
+  if (!SPACE) { document.body.classList.toggle('on-home', home); return route(); }
+  document.body.classList.add('warping');
+  v.classList.add('leaving');
+  await SPACE.warp();
+  if (n !== navN) return;
+  document.body.classList.toggle('on-home', home);
+  route(); scrollTo(0, 0);
+  v.classList.remove('leaving'); v.classList.add('arriving');
+  setTimeout(() => { if (n === navN) { v.classList.remove('arriving'); document.body.classList.remove('warping'); } }, 900);
+}
 document.addEventListener('DOMContentLoaded', () => {
-  rain();
+  rain(); startSpace();
   $('#wallet').addEventListener('click', () => (me ? walletMenu() : connect().catch((e) => alertNote(errText(e)))));
   if (NET.test) $('#netTag').textContent = NET.name + ' test';
-  window.addEventListener('hashchange', route); route();
+  window.addEventListener('hashchange', navigate);
+  document.body.classList.toggle('on-home', !(location.hash.replace(/^#/, '') || '/').match(/^\/(launch|flagship|fees|coin|log)/)); route();
 });
 function alertNote(t) { const n = $('#gnote'); n.textContent = t; n.hidden = false; setTimeout(() => (n.hidden = true), 5000); }
 
