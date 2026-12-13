@@ -293,14 +293,14 @@ function glyphAtlas() {
 
 export function space(host) {
   const small = matchMedia('(max-width: 760px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
-  const N = small ? 4000 : 8000;
+  const N = small ? 1800 : 3500;
   const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
   const dpr = Math.min(small ? 1.5 : 2, devicePixelRatio || 1);
   renderer.setPixelRatio(dpr); renderer.toneMapping = ACESFilmicToneMapping; renderer.outputColorSpace = SRGBColorSpace; renderer.setClearColor(0x000000, 0);
   host.append(renderer.domElement);
   const scene = new Scene(), camera = new PerspectiveCamera(58, 1, 0.05, 80);
   camera.position.set(0, 0, 6);
-  const field = () => { const f = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, r = 0.5 + Math.pow(Math.random(), 0.85) * 10; f.set([Math.cos(a) * r, Math.sin(a) * r * 0.7, -Math.random() * 48], i * 3); } return f; };
+  const field = () => { const f = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, r = 1.6 + Math.sqrt(Math.random()) * 11; f.set([Math.cos(a) * r * 1.15, Math.sin(a) * r * 0.75, -Math.random() * 48], i * 3); } return f; };
   const A = field(), B = field(), rnd = new Float32Array(N * 4);
   for (let i = 0; i < N * 4; i++) rnd[i] = Math.random();
   const uni = { uTravel: { value: 0 }, uTime: { value: 0 }, uPx: { value: dpr * (small ? 1.5 : 1.7) }, uSize: { value: small ? 2.6 : 2.4 }, uMorph: { value: 0 },
