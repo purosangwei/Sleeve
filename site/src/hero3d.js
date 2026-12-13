@@ -300,7 +300,7 @@ export function space(host) {
   host.append(renderer.domElement);
   const scene = new Scene(), camera = new PerspectiveCamera(58, 1, 0.05, 80);
   camera.position.set(0, 0, 6);
-  const field = () => { const f = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, r = 1.6 + Math.sqrt(Math.random()) * 11; f.set([Math.cos(a) * r * 1.15, Math.sin(a) * r * 0.75, -Math.random() * 48], i * 3); } return f; };
+  const field = () => { const f = new Float32Array(N * 3); for (let i = 0; i < N; i++) { const a = Math.random() * Math.PI * 2, r = 0.9 + Math.pow(Math.random(), 0.72) * 8; f.set([Math.cos(a) * r * 1.05, Math.sin(a) * r * 0.72, -Math.random() * 48], i * 3); } return f; };
   const A = field(), B = field(), rnd = new Float32Array(N * 4);
   for (let i = 0; i < N * 4; i++) rnd[i] = Math.random();
   const uni = { uTravel: { value: 0 }, uTime: { value: 0 }, uPx: { value: dpr * (small ? 1.5 : 1.7) }, uSize: { value: small ? 2.6 : 2.4 }, uMorph: { value: 0 },
