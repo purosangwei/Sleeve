@@ -22,7 +22,6 @@ a{color:var(--ink);text-decoration:none;transition:color .25s}a:hover{color:var(
 #space{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.2s ease}
 #space.on{opacity:1}#space canvas{width:100%!important;height:100%!important;display:block}
 body:has(#space.on) #bg{background:transparent}
-body.on-home:not(.warping) #space{opacity:0}
 #view{transition:opacity .5s ease-in,filter .5s ease-in}
 #view.leaving{opacity:0;filter:blur(14px)}
 #view.arriving{animation:arrive 1.1s cubic-bezier(.2,.7,.2,1)}
@@ -193,6 +192,29 @@ section.wrap:has(.live){padding-bottom:0}section.wrap:empty{display:none}.two.ti
 .thead{border-top:0;font-size:12px;color:#7F90B0;padding-bottom:6px}.thead:hover{background:none}
 @media (max-width:720px){.trow{grid-template-columns:.7fr 1fr 1fr 1fr .7fr}}
 .xlink{display:inline-flex;align-items:center;color:var(--dim);transition:color .2s}.xlink:hover{color:var(--ink)}
+
+/* home: the quantum circle (Bloch sphere drawn as rings), over the starfield */
+.qorb{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:56px}
+.qbox{position:relative;width:min(400px,76vw);aspect-ratio:1;perspective:1200px}
+.orb{position:absolute;inset:0;transform-style:preserve-3d;animation:qspin 30s linear infinite;transition:transform 1.2s cubic-bezier(.7,0,.15,1)}
+.orb .ring{position:absolute;inset:0;border-radius:50%;border:1px solid rgba(143,193,255,.24);transition:border-color .5s}
+.orb .ring.eq{transform:rotateX(90deg);border-color:rgba(143,193,255,.5)}
+.orb .vec{position:absolute;left:50%;top:50%;width:36%;height:1px;background:linear-gradient(90deg,rgba(61,123,255,.4),#CFE6FF);transform-origin:left center;transform:rotate(-40deg)}
+.qbox .axis{position:absolute;left:50%;top:-6%;bottom:-6%;width:1px;background:linear-gradient(transparent,rgba(143,193,255,.45) 12%,rgba(143,193,255,.12) 50%,rgba(143,193,255,.45) 88%,transparent)}
+.qbox .k0,.qbox .k1{position:absolute;left:calc(50% + 14px);font-size:13px;color:#8C9BB8}.qbox .k0{top:-9%}.qbox .k1{bottom:-9%}
+.qbox .core{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#CFE6FF;box-shadow:0 0 18px 4px rgba(61,123,255,.55);transition:box-shadow .3s}
+.qorb.ping .core{animation:qping 1.4s ease-out}
+.qline{position:relative;width:min(520px,80vw);height:1px;display:flex}
+.qline .half{flex:1;transition:transform 1.1s cubic-bezier(.7,0,.15,1),background .3s;box-shadow:0 0 10px rgba(61,123,255,.8)}
+.qline .l{background:linear-gradient(90deg,transparent,#3D7BFF 30%);transform-origin:left center}.qline .r{background:linear-gradient(90deg,#3D7BFF 70%,transparent);transform-origin:right center}
+.qline .spark{position:absolute;left:50%;top:0;width:12px;height:12px;margin:-6px;border-radius:50%;border:1px solid #FF8A3D;opacity:0}
+.qorb.snap .orb{animation-play-state:paused;transform:rotateX(90deg) scale(.55)}.qorb.snap .ring{border-color:rgba(255,138,61,.6)}
+.qorb.snap .half{transform:scaleX(.04);background:#FF8A3D}.qorb.snap .spark{animation:qspark 1.1s ease-out}
+.qstat{margin:26px 0 0;font-size:13px;letter-spacing:.04em;color:#8C9BB8;min-height:20px}.qstat.warm{color:#FFB27A}
+@keyframes qspin{to{transform:rotateY(360deg) rotateX(12deg)}}
+@keyframes qspark{0%{opacity:1;transform:scale(.2)}100%{opacity:0;transform:scale(10)}}
+@keyframes qping{0%{box-shadow:0 0 18px 4px rgba(61,123,255,.55)}30%{box-shadow:0 0 50px 18px rgba(127,231,196,.7)}100%{box-shadow:0 0 18px 4px rgba(61,123,255,.55)}}
+@media (prefers-reduced-motion:reduce){.orb{animation:none;transition:none}.qline .half{transition:none}}
 
 /* coin page */
 .cp{padding-top:8px;position:relative;isolation:isolate}

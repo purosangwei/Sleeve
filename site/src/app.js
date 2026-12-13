@@ -386,7 +386,7 @@ function spotlight() {
   addEventListener('pointermove', (e) => { tx = e.clientX; ty = e.clientY; }, { passive: true });
   (function loop() { x += (tx - x) * 0.08; y += (ty - y) * 0.08; s.style.transform = `translate(${x - 300}px,${y - 300}px)`; requestAnimationFrame(loop); })();
 }
-function pulseSphere(buy = true) { sphere.pulses.push({ at: performance.now(), buy }); sphere.three?.pulse(); }
+function pulseSphere(buy = true) { SPACE?.pulse(buy, 0.7); const o = $('#qorb'); if (o) { o.classList.remove('ping'); void o.offsetWidth; o.classList.add('ping'); } }
 // counters roll up to their value once, then ease to new values
 function roll(el, to, fmt) {
   if (!el) return; const from = el._v ?? 0; el._v = to;
@@ -411,18 +411,22 @@ async function shrink(f) {
 }
 async function pageExplore() {
   view().innerHTML = `<section class="journey" id="journey"><div class="jstage">
-      <div class="j3d" id="j3d" aria-hidden="true"></div>
-      <div class="jp jp0 wrap herow" data-from="0" data-to="0.16">
-        <div class="hcopy"><h1 class="htl">Coins that outlive<br>a broken key</h1>
-        <p class="hsub">Launch on Ethereum with a hash-based backup key and an onchain break alarm. 10% of platform fees go to quantum research.</p>
-        <div class="hcta"><a class="btn" href="#/launch">Launch a coin</a><button type="button" class="lnk2" id="toEx">Explore coins</button></div>
+            <div class="jp jp0 wrap herow" data-from="0" data-to="0.16">
+        <div class="hcopy"><h1 class="htl">An ace up your sleeve for Q-day.</h1>
+        <p class="hsub">A backup key quantum computers can't crack, built into every coin. If wallet keys ever fall, yours still holds.</p>
+        <div class="hcta"><a class="btn" href="#/launch">Launch a coin</a><button type="button" class="lnk2" id="qday">Simulate Q-day</button></div>
+        <p class="qstat" id="qstat" role="status">Alarm armed.</p>
         <dl class="hstats" aria-live="polite">
           <div><dt>All-time volume</dt><dd><b id="hVol">0</b><span id="hVolU"></span></dd></div>
           <div><dt>Coins launched</dt><dd><b id="hN">0</b></dd></div>
           <div><dt>For quantum research</dt><dd><b id="hRes">0</b><span> ETH</span></dd></div>
           <div><dt>Break bounty</dt><dd><b id="hPot">0</b><span> ETH</span></dd></div>
         </dl></div>
-        <div class="hviz"><canvas id="bloch" aria-hidden="true"></canvas><div class="hlog" id="hlog" aria-live="polite"></div></div>
+        <div class="hviz"><div class="qorb" id="qorb" aria-hidden="true"><div class="qbox">
+          <div class="orb"><i class="ring"></i><i class="ring" style="transform:rotateY(36deg)"></i><i class="ring" style="transform:rotateY(72deg)"></i><i class="ring" style="transform:rotateY(108deg)"></i><i class="ring" style="transform:rotateY(144deg)"></i><i class="ring eq"></i><i class="vec"></i></div>
+          <i class="axis"></i><span class="k0">|0⟩</span><span class="k1">|1⟩</span><i class="core"></i></div>
+          <div class="qline"><i class="half l"></i><i class="half r"></i><i class="spark"></i></div></div>
+          <div class="hlog" id="hlog" aria-live="polite"></div></div>
       </div>
       <div class="jp jpc" data-from="0.24" data-to="0.42"><p class="jk">01</p><h2 class="jh">Every wallet key has a weak spot</h2><p class="jt">Wallet keys sit on elliptic curves. A big enough quantum computer, or a new piece of maths, could break them.</p></div>
       <div class="jp jpc jpd" data-from="0.52" data-to="0.7"><p class="jk">02</p><h2 class="jh">When keys break, the alarm trips</h2><p class="jt">A bounty sits behind a key nobody holds. The moment someone claims it, registered coins move only with their hash-based backup key.</p></div>
@@ -442,10 +446,18 @@ async function pageExplore() {
   tiltCards(root); spotlight();
   // The WebGL journey when the device can run it; otherwise the flat hero with the 2D sphere.
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const gl = (() => { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } })();
-  const flat = () => { $('#journey')?.classList.add('flat'); startSphere($('#bloch')); };
-  let three = null;
-  if (gl && !reduce && typeof __HERO3D__ === 'string') {
+  const flat = () => { $('#journey')?.classList.add('flat'); };
+  let three = null, lastPanel = 0;
+  if (reduce) flat();
+  // Simulate Q-day: the circle collapses, the line snaps orange, and the starfield breaks apart
+  $('#qday').onclick = () => {
+    const on = !$('#qorb').classList.contains('snap');
+    $('#qorb').classList.toggle('snap', on);
+    $('#qday').textContent = on ? 'Reset' : 'Simulate Q-day';
+    const st = $('#qstat'); st.textContent = on ? 'Alarm tripped. Registered coins now answer only to their backup keys.' : 'Alarm armed.'; st.classList.toggle('warm', on);
+    if (on) SPACE?.warp();
+  };
+  if (false) {
     import(__HERO3D__).then((m) => { if (!$('#j3d')) return; three = m.mount($('#j3d')); sphere.three = three; const off = () => { if ($('#j3d')) return; three?.destroy(); if (sphere.three === three) sphere.three = null; three = null; removeEventListener('hashchange', off); }; addEventListener('hashchange', off); $('#journey').classList.add('live3d'); onScroll(); }).catch(flat);
   } else flat();
   const panels = $$('#journey .jp');
@@ -454,6 +466,8 @@ async function pageExplore() {
     if (jn.classList.contains('flat')) return;
     const b = jn.getBoundingClientRect(), span = b.height - innerHeight, p = Math.min(1, Math.max(0, -b.top / span));
     three?.setProgress(p); $('#jbar').style.transform = `scaleX(${p})`;
+    const pi = p < 0.2 ? 0 : p < 0.47 ? 1 : p < 0.75 ? 2 : 3;
+    if (pi !== lastPanel) { lastPanel = pi; SPACE?.warp(); }
     for (const el of panels) {
       const f = +el.dataset.from, t = +el.dataset.to, w = 0.05;
       const o = p < f - w || p > t + w ? 0 : p < f ? (p - (f - w)) / w : p > t ? 1 - (p - t) / w : 1;
@@ -461,7 +475,6 @@ async function pageExplore() {
     }
   };
   addEventListener('scroll', onScroll, { passive: true }); onScroll();
-  $('#toEx').onclick = () => $('#explore').scrollIntoView({ behavior: 'smooth' });
   function heroStats(d) {
     const s = d.stats; if (!s) return;
     const v = Number(s.allVol) / 1e18;
@@ -534,7 +547,7 @@ async function pageExplore() {
     // keep the hero live: refresh every 20 s and fire a pulse for every coin whose volume moved
     const prev = new Map(coins.map((c) => [c.coin, c.allVol]));
     const iv = setInterval(async () => {
-      if (!$('#bloch')) return clearInterval(iv);
+      if (!$('#qorb')) return clearInterval(iv);
       try {
         const d2 = await (await fetch('/api/coins')).json();
         for (const c of d2.coins) {
