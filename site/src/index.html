@@ -20,7 +20,7 @@ a{color:var(--ink);text-decoration:none;transition:color .25s}a:hover{color:var(
 #bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;opacity:.6}
 #bg{background:#000}
 #space{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1.2s ease}
-#space.on{opacity:1}#space canvas{width:100%!important;height:100%!important;display:block}
+#space.on{opacity:0;transition:opacity 2.8s cubic-bezier(.4,0,.2,1)}body.warping #space.on{opacity:1;transition:opacity .35s ease}#space canvas{width:100%!important;height:100%!important;display:block}
 body:has(#space.on) #bg{background:transparent}
 #view{transition:opacity .5s ease-in,filter .5s ease-in}
 #view.leaving{opacity:0;filter:blur(14px)}
@@ -558,6 +558,14 @@ body{color:var(--ink)}
 .jbar{position:absolute;left:48px;right:48px;bottom:28px;height:1px;background:rgba(143,193,255,.12)}.jbar i{display:block;height:100%;background:linear-gradient(90deg,#3D7BFF,#8FC1FF);box-shadow:0 0 10px #3D7BFF;transform-origin:left;transform:scaleX(0)}
 .journey.flat{height:auto}.journey.flat .jstage{position:relative;height:auto;overflow:visible}.journey.flat .jp0{position:relative}.journey.flat .jpc,.journey.flat .jbar,.journey.flat .j3d{display:none}
 @media (max-width:900px){.journey .jp0{align-content:center}.journey.live3d .hviz{display:none}}
+
+/* shorter trending cards */
+.tc .tb{height:96px}
+.tc .tp{padding:10px 20px 12px}
+.tc .tm{font-size:34px}.tc .tr{font-size:32px;gap:10px}.tlogo{width:34px;height:34px}
+.tc .ts{margin-top:8px;padding-top:8px}.tc .ts b{font-size:17px}
+.emo{margin-top:8px;height:20px}.emo i{width:19px;height:19px;line-height:19px}
+@media (max-width:640px){.tc .tb{height:84px}.tc .tm{font-size:28px}.tc .tr{font-size:26px}.tlogo{width:28px;height:28px}.tc .ts b{font-size:15px}}
 </style>
 </head>
 <body>

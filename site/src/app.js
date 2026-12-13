@@ -455,7 +455,7 @@ async function pageExplore() {
     $('#qorb').classList.toggle('snap', on);
     $('#qday').textContent = on ? 'Reset' : 'Simulate Q-day';
     const st = $('#qstat'); st.textContent = on ? 'Alarm tripped. Registered coins now answer only to their backup keys.' : 'Alarm armed.'; st.classList.toggle('warm', on);
-    if (on) SPACE?.warp();
+    if (on) starWarp();
   };
   if (false) {
     import(__HERO3D__).then((m) => { if (!$('#j3d')) return; three = m.mount($('#j3d')); sphere.three = three; const off = () => { if ($('#j3d')) return; three?.destroy(); if (sphere.three === three) sphere.three = null; three = null; removeEventListener('hashchange', off); }; addEventListener('hashchange', off); $('#journey').classList.add('live3d'); onScroll(); }).catch(flat);
@@ -467,7 +467,7 @@ async function pageExplore() {
     const b = jn.getBoundingClientRect(), span = b.height - innerHeight, p = Math.min(1, Math.max(0, -b.top / span));
     three?.setProgress(p); $('#jbar').style.transform = `scaleX(${p})`;
     const pi = p < 0.2 ? 0 : p < 0.47 ? 1 : p < 0.75 ? 2 : 3;
-    if (pi !== lastPanel) { lastPanel = pi; SPACE?.warp(); }
+    if (pi !== lastPanel) { lastPanel = pi; starWarp(); }
     for (const el of panels) {
       const f = +el.dataset.from, t = +el.dataset.to, w = 0.05;
       const o = p < f - w || p > t + w ? 0 : p < f ? (p - (f - w)) / w : p > t ? 1 - (p - t) / w : 1;
@@ -1612,7 +1612,7 @@ function rain() {
     col.append(r); bg.insertBefore(col, bg.lastChild);
   }
 }
-// One starfield behind every page; changing page warps through it.
+// One starfield, shown only while changing page: it lights up for the warp, then fades out.
 let SPACE = null;
 function startSpace() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || typeof __HERO3D__ !== 'string') return;
@@ -1620,19 +1620,27 @@ function startSpace() {
   const host = document.createElement('div'); host.id = 'space'; host.setAttribute('aria-hidden', 'true'); document.body.prepend(host);
   import(__HERO3D__).then((m) => { SPACE = m.space(host); host.classList.add('on'); }).catch(() => host.remove());
 }
+// light the stars for one dissolve outside page changes (Q-day button, home panels)
+let starT = 0;
+function starWarp() {
+  if (!SPACE) return;
+  document.body.classList.add('warping'); clearTimeout(starT);
+  SPACE.warp().then(() => { starT = setTimeout(() => { if (!navBusy) document.body.classList.remove('warping'); }, 900); });
+}
+let navBusy = false;
 let navN = 0;
 async function navigate() {
   const n = ++navN, v = view();
   const home = !(location.hash.replace(/^#/, '') || '/').match(/^\/(launch|flagship|fees|coin|log)/);
   if (!SPACE) { document.body.classList.toggle('on-home', home); return route(); }
-  document.body.classList.add('warping');
+  document.body.classList.add('warping'); navBusy = true; clearTimeout(starT);
   v.classList.add('leaving');
   await SPACE.warp();
   if (n !== navN) return;
   document.body.classList.toggle('on-home', home);
   route(); scrollTo(0, 0);
   v.classList.remove('leaving'); v.classList.add('arriving');
-  setTimeout(() => { if (n === navN) { v.classList.remove('arriving'); document.body.classList.remove('warping'); } }, 900);
+  setTimeout(() => { if (n === navN) { v.classList.remove('arriving'); document.body.classList.remove('warping'); navBusy = false; } }, 900);
 }
 document.addEventListener('DOMContentLoaded', () => {
   rain(); startSpace();
