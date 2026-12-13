@@ -54,6 +54,22 @@ async function fromOf(tx) {
   if (!txFrom.has(tx)) txFrom.set(tx, hist.getTransaction({ hash: tx }).then((x) => x.from).catch(() => { txFrom.delete(tx); return null; }));
   return txFrom.get(tx);
 }
+// Shielded: the share of a coin held in wallets (not the pool or Sleeve's contracts) whose owner has registered a backup key.
+const REG = parseAbi(['function isRegistered(address) view returns (bool)']);
+const regCache = new Map();       // address -> { t, v }
+const NOT_WALLETS = new Set([PM, NET.launchpad, NET.ladder, NET.fees, NET.buyback, NET.alarm, '0x000000000000000000000000000000000000dEaD'].filter(Boolean).map(lc));
+async function isReg(a) {
+  const h = regCache.get(a); if (h && Date.now() - h.t < 300e3) return h.v;
+  const v = NET.registry ? await live.readContract({ address: NET.registry, abi: REG, functionName: 'isRegistered', args: [a] }).catch(() => h?.v ?? false) : false;
+  regCache.set(a, { t: Date.now(), v }); return v;
+}
+async function shieldedOf(bal) {
+  let held = 0n, safe = 0n;
+  const ws = [...bal].filter(([a, v]) => v > 0n && a !== ZERO && !NOT_WALLETS.has(a));
+  const regs = await Promise.all(ws.map(([a]) => isReg(a)));
+  ws.forEach(([, v], i) => { held += v; if (regs[i]) safe += v; });
+  return held ? Number(safe * 1000n / held) / 10 : 0;
+}
 async function indexCoin(c, head) {
   if (!c.block) return;
   let b = books.get(c.coin);
@@ -79,7 +95,8 @@ async function indexCoin(c, head) {
   }
   b.from = head + 1n;
   const holders = [...b.bal].filter(([a, v]) => v > 0n && a !== ZERO).sort((x, y) => (y[1] > x[1] ? 1 : -1)).map(([a, v]) => [a, String(v)]);
-  b.json = JSON.stringify({ head: String(head), trades: b.trades, holders });
+  b.shielded = await shieldedOf(b.bal).catch(() => b.shielded ?? null);
+  b.json = JSON.stringify({ head: String(head), trades: b.trades, holders, shielded: b.shielded });
 }
 export function coinRoute(req, res, addr) {
   const b = books.get([...coins.keys()].find((k) => lc(k) === lc(addr)) || '');
@@ -134,7 +151,7 @@ async function refresh() {
     for (const f of fees) vol[f.coin] = (vol[f.coin] || 0n) + f.amount;
     const list = [...coins.values()].filter((c) => c.name).map((c) => ({
       coin: c.coin, n: c.n, name: c.name, symbol: c.symbol, uri: c.uri, supply: String(c.supply), sqrtP: String(c.sqrtP || 0n),
-      vol: String(c.bps ? (vol[c.coin] || 0n) * 10000n / c.bps : 0n), allVol: String(c.bps ? (feesAll[c.coin] || 0n) * 10000n / c.bps : 0n), ts: c.ts || 0, live: c.day >= today - 7,
+      vol: String(c.bps ? (vol[c.coin] || 0n) * 10000n / c.bps : 0n), allVol: String(c.bps ? (feesAll[c.coin] || 0n) * 10000n / c.bps : 0n), ts: c.ts || 0, live: c.day >= today - 7, shielded: books.get(c.coin)?.shielded ?? null,
     }));
     // platform totals for the counters: all-time volume, fees set aside for research, the Q-day pot
     const allVol = list.reduce((a, c) => a + BigInt(c.allVol), 0n), allFees = Object.values(feesAll).reduce((a, b) => a + b, 0n);

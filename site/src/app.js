@@ -441,7 +441,7 @@ async function pageExplore() {
       <button type="button" class="val" data-v="all" aria-pressed="true">All</button><button type="button" class="val" data-v="new" aria-pressed="false">New</button><button type="button" class="val" data-v="live" aria-pressed="false">Live</button></div>
       <div class="sortw"><button type="button" class="srt" id="srt" aria-haspopup="listbox" aria-expanded="false"><span id="srtL">Trending</span><svg width="11" height="7" viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="#8C9BB8" stroke-width="1.3"/></svg></button>
       <div class="menu2" id="srtM" role="listbox" hidden><button type="button" role="option" data-v="trend" aria-selected="true">Trending</button><button type="button" role="option" data-v="mc" aria-selected="false">Market cap</button><button type="button" role="option" data-v="new" aria-selected="false">Newest</button></div></div></div>
-    <div class="xlist"><div class="xrow xhead"><span>Coin</span><span>Market cap</span><span>Volume</span><span class="hide-s">Age</span><span></span></div><div id="list" aria-live="polite"><p class="dim pad">Loading coins…</p></div></div></section>`;
+    <div class="xlist"><div class="xrow xhead"><span>Coin</span><span>Market cap</span><span>Volume</span><span class="hide-s">Age</span><span class="hide-s">Shielded</span><span></span></div><div id="list" aria-live="polite"><p class="dim pad">Loading coins…</p></div></div></section>`;
   const root = view(); glowCells(root); toggles(root);
   tiltCards(root); spotlight();
   // The WebGL journey when the device can run it; otherwise the flat hero with the 2D sphere.
@@ -495,7 +495,7 @@ async function pageExplore() {
     if (!w.length) { clearInterval(tick); tick = null; return ''; }
     if (!tick) tick = setInterval(() => { if (!$('#list')) { clearInterval(tick); tick = null; return; } draw(); drawStrip(); }, 1000);
     const left = Math.max(0, Math.ceil(HIDE_SECS - (now - Math.max(...w.map((c) => c.ts)))));
-    return `<div class="xrow launching"><span class="xc"><span class="cn"><b>${w.length === 1 ? 'A new coin is launching' : w.length + ' new coins launching'}</b><span>Address shows in 0:${String(left).padStart(2, '0')}</span></span></span><span></span><span></span><span class="hide-s"></span><span></span></div>`;
+    return `<div class="xrow launching"><span class="xc"><span class="cn"><b>${w.length === 1 ? 'A new coin is launching' : w.length + ' new coins launching'}</b><span>Address shows in 0:${String(left).padStart(2, '0')}</span></span></span><span></span><span></span><span class="hide-s"></span><span class="hide-s"></span><span></span></div>`;
   };
   const draw = () => {
     const q = exploreState.q.toLowerCase(), now = Date.now() / 1000;
@@ -506,7 +506,7 @@ async function pageExplore() {
     list.sort(by);
     $('#list').innerHTML = launching(now) + (list.length ? list.map((c) => `<a class="xrow" href="#/coin/${c.coin}"><span class="xc"><span class="xl" data-av="${c.coin}" style="${logoBg(c)}">${c.meta?.image ? `<img src="${esc(c.meta.image)}" alt="">` : esc(c.symbol.slice(0, 1).toUpperCase())}</span>
         <span class="cn"><b>${esc(c.name)}</b><span>$${esc(c.symbol)}${c.live ? '' : ' · quiet'}</span></span></span>
-        <span class="num">${mcap(c.mc)}</span><span class="num dim2">${c.allVol ? eth(c.allVol, 2) + ' ETH' : '–'}</span><span class="num dim2 hide-s">${c.ts ? ago(now - c.ts) : '–'}</span><span class="qbw"><span class="qb">Buy</span></span></a>`).join('')
+        <span class="num">${mcap(c.mc)}</span><span class="num dim2">${c.allVol ? eth(c.allVol, 2) + ' ETH' : '–'}</span><span class="num dim2 hide-s">${c.ts ? ago(now - c.ts) : '–'}</span><span class="shw hide-s">${c.shielded == null ? '<span class="dim2">–</span>' : `<i class="shb"><i style="width:${Math.min(100, c.shielded)}%"></i></i><span>${Math.round(c.shielded)}%</span>`}</span><span class="qbw"><span class="qb">Buy</span></span></a>`).join('')
       : `<p class="dim pad">${coins.length ? (coins.some((c) => !c.ts) ? 'Loading coins…' : 'No coins match. <button type="button" class="lnk" id="clr">Clear search</button>') : 'No coins yet. <a href="#/launch">Launch the first one</a>.'}</p>`);
     $('#clr')?.addEventListener('click', () => { exploreState.q = ''; $('#q').value = ''; draw(); });
   };
@@ -517,7 +517,7 @@ async function pageExplore() {
     const card = (c, i) => `<a href="#/coin/${c.coin}" class="tc" data-img="${c.meta?.image ? esc(c.meta.image) : ''}" style="--h:${hue(c.coin)};--d:${(i * 0.9).toFixed(1)}s" aria-label="${esc(c.name)}, number ${i + 1}"><i class="tbg" style="${c.meta?.image ? `background-image:url('${esc(c.meta.image)}')` : banner(c)}"></i>${c.meta?.image ? `<div class="tb ti"><i style="background-image:url('${esc(c.meta.image)}')"></i><img src="${esc(c.meta.image)}" alt=""></div>` : `<div class="tb" style="${banner(c)}"></div>`}
       <div class="tp"><div class="tk"><span>${esc(c.symbol.toUpperCase())}<i>MARKET CAP</i></span><i>TRENDING</i></div>
       <div class="tmr"><div class="tm">${mcap(c.mc)}</div><div class="tr">#${i + 1}</div></div>
-      <div class="ts"><span><i>VOLUME</i><b>${c.allVol ? eth(c.allVol, 2) : '0'} ETH</b></span><span><i>AGE</i><b>${c.ts ? ago(now - c.ts) : '–'}</b></span><em>SLEEVE</em></div></div></a>`;
+      <div class="ts"><span><i>VOLUME</i><b>${c.allVol ? eth(c.allVol, 2) : '0'} ETH</b></span><span><i>SHIELDED</i><b>${c.shielded == null ? '–' : Math.round(c.shielded) + '%'}</b></span><em>SLEEVE</em></div></div></a>`;
     const html = top.map(card).join('');
     $('#track').innerHTML = html + (top.length >= 4 ? html.replace(/class="tc"/g, 'class="tc" aria-hidden="true" tabindex="-1"') : '');
     $('#track').classList.toggle('still', top.length < 4);
@@ -541,7 +541,7 @@ async function pageExplore() {
     coins = d.coins.map((c) => {
       const info = cache.get(c.coin) || { coin: c.coin, name: c.name, symbol: c.symbol, supply: BigInt(c.supply), uri: c.uri, meta: null };
       if (!cache.has(c.coin)) { cache.set(c.coin, info); if (c.uri) info.metaP = loadMeta(c.uri).then((m) => (info.meta = m)).catch(() => null); }
-      return Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: BigInt(c.allVol || 0), ts: c.ts, live: c.live, n: c.n });
+      return Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: BigInt(c.allVol || 0), ts: c.ts, live: c.live, n: c.n, shielded: c.shielded });
     });
     draw(); drawStrip(); heroStats(d);
     // keep the hero live: refresh every 20 s and fire a pulse for every coin whose volume moved
@@ -554,7 +554,7 @@ async function pageExplore() {
           const before = prev.get(c.coin), after = BigInt(c.allVol || 0);
           if (before !== undefined && after > before) { pulseSphere(true); heroLog(`${eth(after - before, 3)} ETH traded on $${c.symbol}`); }
           prev.set(c.coin, after);
-          const info = cache.get(c.coin); if (info) Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: after, live: c.live });
+          const info = cache.get(c.coin); if (info) Object.assign(info, { mc: mcWei(info.supply, BigInt(c.sqrtP)), vol: BigInt(c.vol), allVol: after, live: c.live, shielded: c.shielded });
         }
         heroStats(d2); draw(); drawStrip();
       } catch {}
@@ -882,6 +882,12 @@ async function pageCoin(addr, fresh = false) {
         <dl class="tdl"><div><dt>Minimum received</dt><dd id="minR">–</dd></div><div><dt>Price impact</dt><dd id="imp">–</dd></div><div><dt>Fee</dt><dd>${feeBps != null ? (Number(feeBps) / 100).toFixed(1) + '%' : '–'}</dd></div></dl>
         <button type="button" class="btn wide" id="trade">Buy</button><p role="status" id="tnote" class="dim small"></p>
       </div>
+      <div class="prot" id="prot">
+        <div class="prh"><span class="lbl">Protected on Q-day</span><b id="pPct">–</b></div>
+        <i class="pbar"><i id="pBar"></i></i>
+        <p class="hint">Share of coins in wallets that have a backup key.</p>
+        <div class="pme"><div><span class="lbl">Your wallet</span><b id="pMe" class="dim2">Connect to check</b></div><a class="lnk" id="pAdd" href="./key.html" target="_blank" rel="noopener">Add backup key</a></div>
+      </div>
       <div class="cinfo">
         <p class="about" id="about"></p>
         <div class="charts">${ext}</div>
@@ -1006,7 +1012,17 @@ async function pageCoin(addr, fresh = false) {
   }
   let qt; amt.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(quote, 200); });
   const tn = (t, cls = 'dim small') => { const n = $('#tnote'); n.textContent = t; n.className = cls; };
+  async function protFill() {
+    const p = tradeCache.get(coin)?.shielded;
+    if ($('#pPct') && p != null) { $('#pPct').textContent = Math.round(p) + '%'; $('#pBar').style.width = Math.min(100, p) + '%'; }
+    if (me && NET.registry && $('#pMe')) {
+      const [reg, lock] = await Promise.all(['isRegistered', 'isLocked'].map((f) => pub.readContract({ address: NET.registry, abi: REGV, functionName: f, args: [me] }).catch(() => false)));
+      $('#pMe').textContent = lock ? 'Locked to your key' : reg ? 'Protected' : 'Not protected';
+      $('#pMe').className = reg || lock ? 'good' : 'warm'; $('#pAdd').hidden = reg || lock;
+    }
+  }
   async function refresh() {
+    protFill().catch(() => {});
     if (!$('#sMc')) return;
     try { await ethUsdP; spot = await mcOf(info); setOut($('#sMc'), mcap(spot)); } catch {}
     if (me) {
@@ -1213,7 +1229,7 @@ async function loadTrades(info) {
         const d = await r.json();
         st.trades = d.trades.map((t) => ({ buy: t.buy, eth: BigInt(t.eth), coins: BigInt(t.coins), mc: mcWei(info.supply, BigInt(t.sqrtP)), block: BigInt(t.block),
           tx: t.tx, idx: t.idx, ts: t.ts || undefined, who: t.who ? getAddress(t.who) : undefined }));
-        st.from = st.srvFrom = BigInt(d.head) + 1n; st.srvHolders = d.holders;
+        st.from = st.srvFrom = BigInt(d.head) + 1n; st.srvHolders = d.holders; st.shielded = d.shielded;
       }
     } catch {}
     if (st.from == null) st.from = await launchBlock(coin);

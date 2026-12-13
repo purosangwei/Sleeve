@@ -451,6 +451,20 @@ a.xc-top:hover .xc-id b{text-decoration:underline;text-underline-offset:3px}
 .trw .txl{color:#8395BA;display:flex;justify-content:flex-end}.trw .txl:hover{color:#E8F1FF}
 .trw:not(.th):hover{background:rgba(143,193,255,.035)}
 @media (max-width:760px){.trw{grid-template-columns:1fr .8fr 1fr 1fr 22px}.trw>span:nth-child(1),.trw>span:nth-child(5),.trw>span:nth-child(6){display:none}}
+/* Explore: shielded share */
+.xrow{grid-template-columns:2.4fr 1fr 1fr .7fr 1.2fr 92px}
+@media (max-width:720px){.xrow{grid-template-columns:2fr 1fr 1fr 70px}}
+.shw{display:flex;align-items:center;justify-content:flex-end;gap:12px;font-variant-numeric:tabular-nums}
+.shb{width:64px;height:2px;background:#172647;position:relative;display:block}.shb i{position:absolute;left:0;top:0;bottom:0;background:#3D7BFF;box-shadow:0 0 8px #3D7BFF}
+.shw span{width:40px;text-align:right}
+/* coin page: protection on Q-day */
+.prot{margin-top:34px;padding-top:28px;border-top:1px solid rgba(143,193,255,.09)}
+.prh{display:flex;justify-content:space-between;align-items:baseline}.prh b{font:200 30px var(--f);color:#E8F1FF}
+.pbar{display:block;margin-top:14px;height:2px;background:#172647;position:relative}.pbar i{position:absolute;left:0;top:0;bottom:0;width:0;background:#3D7BFF;box-shadow:0 0 10px #3D7BFF;transition:width 1s cubic-bezier(.2,.7,.2,1)}
+.prot .hint{margin:12px 0 0}
+.pme{margin-top:24px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+.pme b{display:block;margin-top:6px;font:200 22px var(--f)}.pme b.warm{color:#FF8A3D}.pme b.good{color:#7FE7C4}
+.pme .lnk[hidden]{display:none}
 /* upgrades log */
 .lg{margin-top:44px;max-width:720px}
 .lgrow{display:grid;grid-template-columns:132px minmax(0,1fr);gap:28px;padding:22px 0;border-top:1px solid var(--line)}
