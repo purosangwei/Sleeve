@@ -145,7 +145,7 @@ export function mount(host, opts = {}) {
   geo.setAttribute('aRand', new BufferAttribute(rnd, 4));
   const uni = { uTime: { value: 0 }, uP: { value: 0 }, uMouse: { value: new Vector3(9, 9, 0) }, uMouseStr: { value: 0 }, uPulse: { value: -10 },
     uPx: { value: dpr * (small ? 1.6 : 1.9) }, uSize: { value: small ? 7.5 : 7.0 }, uBreak: { value: 1 },
-    uPulseAmp: { value: 1 }, uRadial: { value: coin ? 1 : 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) },
+    uPulseAmp: { value: 1 }, uRadial: { value: coin ? 1 : 0 }, uPulseCol: { value: new Color(0.5, 0.9, 1.0) },
     uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() } };
   const setHue = (h) => { if (h == null) return; uni.uTint.value.copy(hsl(h, 0.85, 0.62)); uni.uTint2.value.copy(hsl(h + 38, 0.8, 0.7)); uni.uTintAmt.value = 0.85; };
   if (coin) setHue(opts.hue);
@@ -249,11 +249,11 @@ void main(){
   float big = step(0.982, aRand.y) * 2.4;
   float tw = 0.72 + 0.28 * sin(uTime * (0.8 + aRand.z * 2.6) + aRand.w * 40.0);
   gl_PointSize = clamp(uSize * uPx * (0.55 + aRand.y * 0.8 + big) * (0.3 + 5.5 / max(depth, 1.0)) * (1.0 + burst * 0.5), 1.0, 46.0);
-  vec3 cold = mix(vec3(0.42, 0.62, 1.0), vec3(0.86, 0.93, 1.0), aRand.z);
-  vec3 col = mix(cold, vec3(0.7, 0.62, 1.0), step(0.8, aRand.w) * 0.7);
-  col = mix(col, vec3(1.0, 0.78, 0.48), step(0.86, fract(aRand.y * 7.31 + aRand.z)) * 0.85);   // warm gold stars
-  col = mix(col, mix(uTint, uTint2, aRand.w), uTintAmt * 0.75);
-  col = mix(col, vec3(1.0, 0.82, 0.6), burst * 0.35);
+  // the quantum rain's palette: cyan, violet, deep blue, ice, lilac, and a few white
+  float k = fract(aRand.z * 5.97 + aRand.w * 3.13);
+  vec3 col = k < 0.2 ? vec3(0.37, 0.83, 1.0) : k < 0.36 ? vec3(0.61, 0.55, 1.0) : k < 0.56 ? vec3(0.24, 0.48, 1.0)
+           : k < 0.74 ? vec3(0.5, 0.9, 1.0) : k < 0.88 ? vec3(0.79, 0.72, 1.0) : vec3(0.92, 0.96, 1.0);
+  col = mix(col, vec3(0.5, 0.9, 1.0), burst * 0.35);
   float pt = uTime - uPulse;
   col += uPulseCol * exp(-pt * 2.4) * step(0.0, pt) * uPulseAmp * 0.9;
   vCol = col;
@@ -323,7 +323,8 @@ export function space(host) {
       return new Promise((r) => { resolveMid = r; setTimeout(() => { if (resolveMid === r) { r(); resolveMid = null; } }, 1200); });
     },
     pulse(buy = true, amp = 1) { uni.uPulse.value = (performance.now() - t0) / 1000; uni.uPulseAmp.value = amp * 0.6; uni.uPulseCol.value.setRGB(...(buy ? [0.3, 1, 0.65] : [1, 0.35, 0.3])); },
-    setHue(h) { if (h == null) { uni.uTintAmt.value = 0; return; } uni.uTint.value.copy(hsl(h, 0.85, 0.62)); uni.uTint2.value.copy(hsl(h + 38, 0.8, 0.7)); uni.uTintAmt.value = 0.8; },
+    setHue(h) { return; /* stars keep the rain's colours on every page */ }
+    _setHueOld(h) { if (h == null) { uni.uTintAmt.value = 0; return; } uni.uTint.value.copy(hsl(h, 0.85, 0.62)); uni.uTint2.value.copy(hsl(h + 38, 0.8, 0.7)); uni.uTintAmt.value = 0.8; },
     dim(v) { uni.uDim.value = v; },
     destroy() { if (!alive) return; alive = false; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', onMove);
       geo.dispose(); mat.dispose(); composer.dispose?.(); renderer.dispose(); renderer.domElement.remove(); },
