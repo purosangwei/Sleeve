@@ -257,7 +257,7 @@ void main(){
   vCol = col;
   vA = tw * (0.45 + 0.7 * aRand.y + big * 0.3) * smoothstep(46.0, 30.0, depth) * smoothstep(0.3, 1.8, depth) * uDim;
 #ifdef STREAK
-  vA *= smoothstep(4.0, 26.0, uSpeed) * (1.0 - aEnd * 0.85) * 0.9;
+  vA *= smoothstep(4.0, 26.0, uSpeed) * (1.0 - aEnd * 0.9) * 0.55;
 #endif
 }`;
 const SPACE_DOT = /* glsl */`
@@ -279,7 +279,7 @@ export function space(host) {
 
   const base = new Float32Array(N * 3), rnd = new Float32Array(N * 4);
   for (let i = 0; i < N; i++) {
-    const a = Math.random() * Math.PI * 2, r = 0.12 + Math.pow(Math.random(), 0.55) * 9;
+    const a = Math.random() * Math.PI * 2, r = 0.5 + Math.pow(Math.random(), 0.85) * 10;
     base.set([Math.cos(a) * r, Math.sin(a) * r * 0.7, -Math.random() * 48], i * 3);
     rnd.set([Math.random(), Math.random(), Math.random(), Math.random()], i * 4);
   }
@@ -327,7 +327,7 @@ export function space(host) {
     camera.fov = 58 + k * 22; camera.updateProjectionMatrix();
     camera.position.x += (mx * 0.5 - camera.position.x) * 0.03; camera.position.y += (-my * 0.35 - camera.position.y) * 0.03;
     camera.lookAt(0, 0, -30);
-    bloom.strength = 0.85 + k * 0.9;
+    bloom.strength = 0.8 + k * 0.3;
     composer.render();
   }
   raf = requestAnimationFrame(frame);
