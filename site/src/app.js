@@ -412,9 +412,9 @@ async function shrink(f) {
 async function pageExplore() {
   view().innerHTML = `<section class="journey" id="journey"><div class="jstage">
             <div class="jp jp0 wrap herow" data-from="0" data-to="0.16">
-        <div class="hcopy"><h1 class="htl">An ace up your sleeve for Q-day.</h1>
-        <p class="hsub">A backup key quantum computers can't crack, built into every coin. If wallet keys ever fall, yours still holds.</p>
-        <div class="hcta"><a class="btn" href="#/launch">Launch a coin</a><button type="button" class="lnk2" id="qday">Simulate Q-day</button></div>
+        <div class="hcopy"><h1 class="htl">An ace up your sleeve for when the curves break.</h1>
+        <p class="hsub">A backup key that doesn't rely on elliptic curves, built into every coin. Quantum or not, if wallet keys fall, yours still holds.</p>
+        <div class="hcta"><a class="btn" href="#/launch">Launch a coin</a><button type="button" class="lnk2" id="qday">Simulate a break</button></div>
         <p class="qstat" id="qstat" role="status">Alarm armed.</p>
         <dl class="hstats" aria-live="polite">
           <div><dt>All-time volume</dt><dd><b id="hVol">0</b><span id="hVolU"></span></dd></div>
@@ -449,11 +449,11 @@ async function pageExplore() {
   const flat = () => { $('#journey')?.classList.add('flat'); };
   let three = null, lastPanel = 0;
   if (reduce) flat();
-  // Simulate Q-day: the circle collapses, the line snaps orange, and the starfield breaks apart
+  // Simulate a break: the circle collapses, the line snaps orange, and the starfield breaks apart
   $('#qday').onclick = () => {
     const on = !$('#qorb').classList.contains('snap');
     $('#qorb').classList.toggle('snap', on);
-    $('#qday').textContent = on ? 'Reset' : 'Simulate Q-day';
+    $('#qday').textContent = on ? 'Reset' : 'Simulate a break';
     const st = $('#qstat'); st.textContent = on ? 'Alarm tripped. Registered coins now answer only to their backup keys.' : 'Alarm armed.'; st.classList.toggle('warm', on);
     if (on) starWarp();
   };
@@ -891,7 +891,7 @@ async function pageCoin(addr, fresh = false) {
         <button type="button" class="btn wide" id="trade">Buy</button><p role="status" id="tnote" class="dim small"></p>
       </div>
       <div class="prot" id="prot">
-        <div class="prh"><span class="lbl">Protected on Q-day</span><b id="pPct">–</b></div>
+        <div class="prh"><span class="lbl">Protected if curves break</span><b id="pPct">–</b></div>
         <i class="pbar"><i id="pBar"></i></i>
         <p class="hint">Share of coins in wallets that have a backup key.</p>
         <div class="pme"><div><span class="lbl">Your wallet</span><b id="pMe" class="dim2">Connect to check</b></div><a class="lnk" id="pAdd" href="./key.html" target="_blank" rel="noopener">Add backup key</a></div>
@@ -1620,7 +1620,7 @@ function startSpace() {
   const host = document.createElement('div'); host.id = 'space'; host.setAttribute('aria-hidden', 'true'); document.body.prepend(host);
   import(__HERO3D__).then((m) => { SPACE = m.space(host); host.classList.add('on'); }).catch(() => host.remove());
 }
-// light the stars for one dissolve outside page changes (Q-day button, home panels)
+// light the stars for one dissolve outside page changes (break button, home panels)
 let starT = 0;
 function starWarp() {
   if (!SPACE) return;
