@@ -266,19 +266,19 @@ varying vec3 vCol; varying float vA; varying float vG;
 void main(){
   vec2 cell = vec2(mod(vG, 8.0), floor(vG / 8.0));
   vec2 uv = vec2((cell.x + gl_PointCoord.x) / 8.0, 1.0 - (cell.y + gl_PointCoord.y) / 4.0);
-  float a = texture2D(uGlyphs, uv).a;
+  float a = smoothstep(0.25, 0.6, texture2D(uGlyphs, uv).a);
   if (a < 0.02) discard;
   gl_FragColor = vec4(vCol * a, a * vA);
 }`;
 // the quantum rain's symbols, drawn once into an 8x4 atlas the stars sample from
 function glyphAtlas() {
   const G = ['|0⟩', '|1⟩', '|+⟩', '|−⟩', '|ψ⟩', '⟨ψ|', 'H', 'X', 'Z', 'T', '⊗', '√½', 'π/4', 'e^iθ', 'α', 'β', 'ρ', 'Σ', 'QFT', 'CNOT', 'U', '0', '1', 'λ', 'ħ', 'ψ', 'φ', 'θ', '⊕', 'Y', 'S', '∞'];
-  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
   G.forEach((t, i) => {
-    const x = (i % 8) * 64 + 32, y = Math.floor(i / 8) * 64 + 33;
-    let px = 44; g.font = `500 ${px}px ui-sans-serif, system-ui, sans-serif`;
-    while (g.measureText(t).width > 58 && px > 14) { px -= 2; g.font = `500 ${px}px ui-sans-serif, system-ui, sans-serif`; }
+    const x = (i % 8) * 128 + 64, y = Math.floor(i / 8) * 128 + 66;
+    let px = 88; g.font = `600 ${px}px ui-sans-serif, system-ui, sans-serif`;
+    while (g.measureText(t).width > 116 && px > 28) { px -= 4; g.font = `600 ${px}px ui-sans-serif, system-ui, sans-serif`; }
     g.fillText(t, x, y);
   });
   const tex = new CanvasTexture(c); tex.anisotropy = 1; return tex;
@@ -288,7 +288,7 @@ export function space(host) {
   const small = matchMedia('(max-width: 760px)').matches || (navigator.hardwareConcurrency || 8) <= 4;
   const N = small ? 4000 : 8000;
   const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
-  const dpr = Math.min(small ? 1.25 : 1.5, devicePixelRatio || 1);
+  const dpr = Math.min(small ? 1.5 : 2, devicePixelRatio || 1);
   renderer.setPixelRatio(dpr); renderer.toneMapping = ACESFilmicToneMapping; renderer.outputColorSpace = SRGBColorSpace; renderer.setClearColor(0x000000, 0);
   host.append(renderer.domElement);
   const scene = new Scene(), camera = new PerspectiveCamera(58, 1, 0.05, 80);
@@ -297,7 +297,7 @@ export function space(host) {
   const A = field(), B = field(), rnd = new Float32Array(N * 4);
   for (let i = 0; i < N * 4; i++) rnd[i] = Math.random();
   const uni = { uTravel: { value: 0 }, uTime: { value: 0 }, uPx: { value: dpr * (small ? 1.5 : 1.7) }, uSize: { value: small ? 2.6 : 2.4 }, uMorph: { value: 0 },
-    uPulse: { value: -10 }, uPulseAmp: { value: 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) }, uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() }, uDim: { value: 0.7 }, uGlyphs: { value: glyphAtlas() } };
+    uPulse: { value: -10 }, uPulseAmp: { value: 0 }, uPulseCol: { value: new Color(0.5, 1, 0.8) }, uTintAmt: { value: 0 }, uTint: { value: new Color() }, uTint2: { value: new Color() }, uDim: { value: 0.85 }, uGlyphs: { value: glyphAtlas() } };
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(A, 3)); geo.setAttribute('aBase', new BufferAttribute(A, 3)); geo.setAttribute('aBase2', new BufferAttribute(B, 3));
   geo.setAttribute('aRand', new BufferAttribute(rnd, 4));
@@ -306,7 +306,7 @@ export function space(host) {
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.8, 0.55, 0.0);
+  const bloom = new UnrealBloomPass(new Vector2(1, 1), 0.4, 0.35, 0.1);
   composer.addPass(bloom); composer.addPass(new OutputPass());
   const size = () => { const w = host.clientWidth || innerWidth, h = host.clientHeight || innerHeight; renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
   size(); const ro = new ResizeObserver(size); ro.observe(host);
@@ -332,7 +332,7 @@ export function space(host) {
     uni.uTravel.value += (0.5 + burst * 1.5) * dt; uni.uTime.value = (now - t0) / 1000;
     camera.position.x += (mx * 0.5 - camera.position.x) * 0.03; camera.position.y += (-my * 0.35 - camera.position.y) * 0.03;
     camera.lookAt(0, 0, -30);
-    bloom.strength = 0.8 + burst * 0.3;
+    bloom.strength = 0.4 + burst * 0.25;
     composer.render();
   }
   raf = requestAnimationFrame(frame);
